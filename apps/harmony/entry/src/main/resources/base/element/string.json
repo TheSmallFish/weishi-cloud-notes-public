@@ -1,0 +1,52 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "唯实云记主模块"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "唯实云记应用入口"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "唯实云记"
+    },
+    {
+      "name": "connection_title",
+      "value": "服务连通检查"
+    },
+    {
+      "name": "connection_address",
+      "value": "填写业务服务地址，包含协议和端口"
+    },
+    {
+      "name": "connection_action",
+      "value": "检查连接"
+    },
+    {
+      "name": "connection_idle",
+      "value": "填写地址后检查业务服务。"
+    },
+    {
+      "name": "connection_running",
+      "value": "正在检查…"
+    },
+    {
+      "name": "connection_ok",
+      "value": "业务服务连接正常。"
+    },
+    {
+      "name": "connection_unexpected",
+      "value": "服务响应异常，请检查地址及运行状态。"
+    },
+    {
+      "name": "connection_invalid_address",
+      "value": "请输入有效的服务地址，包含 http:// 或 https://。"
+    },
+    {
+      "name": "connection_failed",
+      "value": "连接失败，请检查网络和服务是否启动。"
+    }
+  ]
+}
