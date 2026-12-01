@@ -3,10 +3,10 @@ import PagedList from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import { useNotice } from '../workspace/useNotice.js'
-import { computed, onMounted, ref } from 'vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import { Archive, BookOpen, CirclePlus, Search } from 'lucide-vue-next'
 import SectionTabs from '../workspace/SectionTabs.vue'
-import { lab, operationKey } from '../labs/labApi.js'
+import { at, lab, operationKey } from '../labs/labApi.js'
 import { courses } from '../api/courses.js'
 
 const props = defineProps({ role: { type: String, required: true } })
@@ -38,6 +38,8 @@ const search = ref('')
 const activeSearch = ref('')
 const code = ref('')
 const editor = ref(null)
+const selection = ref(null)
+const confirmation = ref(null)
 const error = ref('')
 const { notice, showNotice, clearNotice } = useNotice()
 const busy = ref(false)
@@ -77,9 +79,29 @@ function save() {
   })
 }
 
-function join(id) {
+function previewJoin(id = null) {
+  const enteredCode = code.value.trim()
   return run(async () => {
-    const result = id ? await courses.join(id) : await courses.joinCode(code.value.trim())
+    const preview = id ? await courses.preview(id) : await courses.previewCode(enteredCode)
+    selection.value = { id, enteredCode, preview, changed: false }
+    await nextTick()
+    confirmation.value?.showModal()
+  })
+}
+
+function confirmJoin() {
+  const { id, enteredCode, preview } = selection.value
+  return run(async () => {
+    let result
+    try {
+      result = id ? await courses.join(id, preview.conflict_key) : await courses.joinCode(enteredCode, preview.conflict_key)
+    } catch (failure) {
+      if (failure.code !== 'COURSE_SCHEDULE_CHANGED') throw failure
+      const refreshed = id ? await courses.preview(id) : await courses.previewCode(enteredCode)
+      selection.value = { id, enteredCode, preview: refreshed, changed: true }
+      return
+    }
+    confirmation.value?.close()
     if (!id) code.value = ''
     showNotice('已加入「' + result.name + '」。')
     courseQuery.value = ''
@@ -159,7 +181,7 @@ onMounted(() => run(refresh))
     </PagedList>
 
     <div v-if="role === 'student' && section === 'enrol'" class="enrol-section">
-      <form class="quick-form" @submit.prevent="join()">
+      <form class="quick-form" @submit.prevent="previewJoin()">
         <label>课程码<input v-model="code" :disabled="busy" required autocomplete="off"></label>
         <button class="secondary" type="submit" :disabled="busy">加入课程</button>
       </form>
@@ -175,11 +197,39 @@ onMounted(() => run(refresh))
             <div class="course-meta">{{ course.term }} · {{ course.teacher_name }}</div>
             <h2>{{ course.name }}</h2>
             <p v-if="course.description">{{ course.description }}</p>
-            <button class="secondary" type="button" :disabled="busy" @click="join(course.id)">选课</button>
+            <button class="secondary" type="button" :disabled="busy" @click="previewJoin(course.id)">选课</button>
           </article>
         </div>
       </PagedList>
     </div>
+    <dialog ref="confirmation" class="course-dialog" aria-labelledby="join-title"
+      @close="selection = null" @cancel="busy && $event.preventDefault()">
+      <div v-if="selection" class="course-dialog__body">
+        <h2 id="join-title">确认选课</h2>
+        <div>
+          <h3>{{ selection.preview.course.name }}</h3>
+          <p>{{ selection.preview.course.term }} · {{ selection.preview.course.teacher_name }}</p>
+        </div>
+        <p v-if="selection.changed" role="status">课次安排已更新，请重新确认。</p>
+        <div v-if="selection.preview.conflict_count" class="course-dialog__warning" role="status">
+          <strong>检测到 {{ selection.preview.conflict_count }} 处课次重叠</strong>
+          <ul>
+            <li v-for="(conflict, index) in selection.preview.conflicts" :key="index">
+              本课 {{ at(conflict.course_starts_at) }} 与「{{ conflict.course_name }}」{{ at(conflict.enrolled_starts_at) }} 重叠
+            </li>
+          </ul>
+          <p>提示依据已发布的开课时间与签到截止。</p>
+        </div>
+        <p v-else>{{ selection.preview.scheduled_count ? '已发布课次暂未发现时间重叠。' : '暂无可核对的已发布课次。' }}</p>
+        <p v-if="error" role="alert" class="error">{{ error }}</p>
+        <div class="controls course-dialog__actions">
+          <button class="secondary" type="button" autofocus :disabled="busy" @click="confirmation.close()">取消</button>
+          <button class="primary lab-inline" type="button" :disabled="busy" @click="confirmJoin">
+            {{ selection.preview.conflict_count ? '仍然加入' : '确认加入' }}
+          </button>
+        </div>
+      </div>
+    </dialog>
   </section>
 </template>
 
@@ -198,7 +248,21 @@ article button,.reload { justify-self: start; }
 .course-form { display: grid; gap: 12px; }
 .courses label { margin: 0; }
 label input,label select,label textarea { display: block; width: 100%; margin-top: 4px; }
-select,textarea { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--paper); }
+select { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--paper); }
+.course-dialog {
+  width: min(calc(100% - 28px), 480px); max-height: min(84dvh, 640px); padding: 0; overflow: auto;
+  border: 1px solid var(--line); border-radius: 20px; background: var(--paper); color: var(--ink);
+  box-shadow: 0 24px 75px #10274642;
+}
+.course-dialog::backdrop { background: #10274675; }
+.course-dialog__body { display: grid; gap: 14px; padding: clamp(16px, 4vw, 26px); overflow-wrap: anywhere; }
+.course-dialog h2 { font-size: 21px; }
+.course-dialog h3 { font-size: 17px; margin: 0; }
+.course-dialog p { color: var(--muted); }
+.course-dialog__warning { border-radius: 10px; background: #fff5e5; color: #704615; padding: 12px; font-size: 14px; }
+.course-dialog__warning ul { margin-block: 6px; padding-inline-start: 18px; }
+.course-dialog__warning p { color: inherit; }
+.course-dialog__actions { justify-content: flex-end; }
 .quick-form { display: flex; gap: 10px; align-items: end; }
 .quick-form label { flex: 1; }
 .enrol-section { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: clamp(14px, 2.6vw, 25px); }

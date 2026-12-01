@@ -198,6 +198,62 @@ class Check:
         })
         return admin, teacher, student, student2, outsider, student_id, student2_id, course_id, task_id
 
+    def join_confirmation(self, teacher, student, original_task):
+        root = LAB + f"/tasks/{original_task}"
+        slot = {"label": "选课冲突核对", "place": "实验楼", "starts_at": stamp(hours=1),
+                "opens_at": stamp(minutes=50), "closes_at": stamp(hours=2)}
+        enrolled = call("/api/courses", teacher, "POST", {
+            "name": self.prefix + "已选课程", "term": self.term, "description": "", "join_mode": "open",
+            "request_key": str(uuid4()),
+        }, code=201)
+        call(f"/api/courses/{enrolled['id']}/join", student, "POST")
+        existing_task = call(LAB + f"/courses/{enrolled['id']}/tasks", teacher, "POST", {
+            "title": "已选实验", "detail": "", "definition": call(root, teacher)["definition"], "due_at": stamp(days=2),
+        })
+        existing_path = LAB + f"/tasks/{existing_task['id']}"
+        call(existing_path + "/publish", teacher, "POST")
+        existing_meeting = call(existing_path + "/meetings", teacher, "POST", slot)
+        target = call("/api/courses", teacher, "POST", {
+            "name": self.prefix + "选课确认", "term": self.term, "description": "", "join_mode": "open",
+            "request_key": str(uuid4()),
+        }, code=201)
+        task = call(LAB + f"/courses/{target['id']}/tasks", teacher, "POST", {
+            "title": "待选实验", "detail": "", "definition": call(root, teacher)["definition"], "due_at": stamp(days=2),
+        })
+        lab_path = LAB + f"/tasks/{task['id']}"
+        call(lab_path + "/publish", teacher, "POST")
+        meeting = call(lab_path + "/meetings", teacher, "POST", slot)
+        route = f"/api/courses/{target['id']}/join"
+        preview = call(route + "/preview", student, "POST")
+        assert preview["course"]["name"] == target["name"] and preview["conflict_count"] == 1
+        call(route + "/preview", teacher, "POST", code=403)
+        assert not any(row["id"] == target["id"] for row in call("/api/courses?role=student", student)["mine"])
+        assert call(route, student, "POST", code=409)["detail"]["code"] == "COURSE_SCHEDULE_CHANGED"
+        call(lab_path + f"/meetings/{meeting['id']}", teacher, "PUT", {
+            **slot, "starts_at": stamp(minutes=80), "reason": "调整实验课次",
+        })
+        call(existing_path + f"/meetings/{existing_meeting['id']}", teacher, "PUT", {
+            **slot, "starts_at": stamp(minutes=-10), "opens_at": stamp(minutes=-20),
+            "reason": "核对正在进行的课次",
+        })
+        stale = route + "?" + urlencode({"conflict_key": preview["conflict_key"]})
+        assert call(stale, student, "POST", code=409)["detail"]["code"] == "COURSE_SCHEDULE_CHANGED"
+        refreshed = call(route + "/preview", student, "POST")
+        assert refreshed["conflict_count"] == 1 and refreshed["conflict_key"] != preview["conflict_key"]
+        assert call(route + "?" + urlencode({"conflict_key": refreshed["conflict_key"]}), student, "POST")["joined"]
+        assert call(route, student, "POST")["joined"]
+
+        private_course = call("/api/courses", teacher, "POST", {
+            "name": self.prefix + "课程码确认", "term": self.term, "description": "", "join_mode": "code",
+            "request_key": str(uuid4()),
+        }, code=201)
+        body = {"code": private_course["join_code"]}
+        code_view = call("/api/courses/join-code/preview", student, "POST", body)
+        assert code_view["course"]["id"] == private_course["id"] and code_view["scheduled_count"] == 0
+        assert "join_code" not in code_view["course"]
+        assert call("/api/courses/join-code", student, "POST", body)["joined"]
+        print("Open and code enrolment preview, stale conflicts and retry passed.")
+
     def targeted_review(self, teacher, student, student2, student_id, student2_id, course_id, original_task):
         base = LAB + f"/courses/{course_id}"
         definition = call(LAB + f"/tasks/{original_task}", teacher)["definition"]
@@ -520,6 +576,7 @@ class Check:
             raise SystemExit("联调仅使用指定的本机独立演示库。")
         try:
             _, teacher, student, student2, outsider, student_id, student2_id, course_id, task_id = self.setup()
+            self.join_confirmation(teacher, student, task_id)
             self.targeted_review(teacher, student, student2, student_id, student2_id, course_id, task_id)
             checkin, code, receipt, quiz, submitted_at = self.session_actions(
                 teacher, student, student2, outsider, student2_id, course_id, task_id,

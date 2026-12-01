@@ -17,12 +17,14 @@ import { PeoplePanel } from '../accounts/PeoplePanel';
 import { CoursePanel } from '../courses/CoursePanel';
 import { ProfilePanel } from '../accounts/ProfilePanel';
 import { WorkspaceHome } from '../workspace/WorkspaceHome';
+import { LaunchScreen } from '../workspace/LaunchScreen';
 import { CampusHero } from '../workspace/CampusHero';
 import { FeedbackLine } from '../workspace/FeedbackLine';
 import { WorkspaceWeb } from '../workspace/WorkspaceWeb';
 import { Role, roleLabel } from '../accounts/Roles';
 import { AccountView, AuthResult, changePassword, signIn, signOut } from '../network/AuthClient';
 
+const STARTUP_MS: number = 2000;
 const FULL_WIDTH: string = '100%';
 const AUTH_CARD_WIDTH: number = 432;
 const LOGIN_PHOTO_HEIGHT: number = 152;
@@ -63,6 +65,7 @@ function errorMessage(result: AuthResult): Resource {
 @Entry
 @Component
 struct Index {
+  @State launching: boolean = true;
   @State screen: AccountStep = AccountStep.Login;
   @StorageProp('weishiApiOrigin') apiOrigin: string = '';
   @State loginName: string = '';
@@ -80,6 +83,21 @@ struct Index {
   @State initialPeopleRole: string = '';
   private token: string = '';
   private pageScroller: Scroller = new Scroller();
+
+  private startupTimer: number = -1;
+
+  aboutToAppear(): void {
+    if (!this.launching) return;
+    this.startupTimer = setTimeout(() => {
+      this.launching = false;
+      this.startupTimer = -1;
+    }, STARTUP_MS);
+  }
+
+  aboutToDisappear(): void {
+    if (this.startupTimer >= 0) clearTimeout(this.startupTimer);
+    this.startupTimer = -1;
+  }
 
   private show(screen: AccountStep): void {
     this.password = '';
@@ -489,7 +507,9 @@ struct Index {
 
   build() {
     Column() {
-      if (this.workspaceQuery && this.screen === AccountStep.Workspace) {
+      if (this.launching) {
+        LaunchScreen()
+      } else if (this.workspaceQuery && this.screen === AccountStep.Workspace) {
         this.WorkspaceDetail()
       } else if (this.screen === AccountStep.Workspace && this.workspace === WorkspacePage.Home) {
         if (this.role === Role.Admin) this.AdminDashboard()

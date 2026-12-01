@@ -1,6 +1,7 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
 import { FlaskConical, LogOut } from 'lucide-vue-next'
+import LaunchScreen from './workspace/LaunchScreen.vue'
 import CampusPhoto from './workspace/CampusPhoto.vue'
 import FeedbackMessage from './workspace/FeedbackMessage.vue'
 import AccountSettings from './accounts/AccountSettings.vue'
@@ -27,6 +28,7 @@ const help = ref(false)
 const validation = ref('')
 const query = new URLSearchParams(location.search)
 const embedded = query.get('embedded') === '1'
+const launching = ref(!embedded)
 const requestedCourse = Number(query.get('course')) || null
 const requestedSection = query.get('section')
 const requestedBatch = embedded ? Number(query.get('batch')) || null : null
@@ -105,7 +107,8 @@ function submitPassword() {
 </script>
 
 <template>
-  <main class="page" :class="{ embedded }">
+  <LaunchScreen v-if="launching" @finished="launching = false" />
+  <main v-else class="page" :class="{ embedded }">
     <section v-if="page === 'workspace'" class="workspace shell">
       <WorkspaceNav v-if="!embedded" :role="role" :active="workspaceTab" @navigate="navigate" />
       <div class="shell-main">

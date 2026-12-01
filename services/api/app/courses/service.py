@@ -9,7 +9,8 @@ from ..accounts.service import utc_now
 from ..labs.events import set_membership
 from .models import JOIN_CODE_LIMIT, Course, CourseMember, JoinMode
 from .retention import course_has_activity, course_has_activity_expr
-from .schemas import CodeInput, CourseView, CourseWorkspace, NewCourse
+from .schedule import join_schedule
+from .schemas import CodeInput, CourseView, CourseWorkspace, JoinPreview, NewCourse
 
 
 def generate_join_code() -> str:
@@ -83,16 +84,34 @@ def create_course(database: Session, teacher: Account, body: NewCourse) -> Cours
                        can_delete=course.archived_at is None and not course_has_activity(database, course.id))
 
 
-def join_course(database: Session, student: Account, course_id: int | None, code: CodeInput | None) -> CourseView:
+def join_target(database, student, course_id, code, *, lock=False):
     condition = Course.id == course_id if code is None else Course.join_code == code.code
-    course = database.scalar(select(Course).where(condition).with_for_update())
+    query = select(Course).where(condition)
+    course = database.scalar(query.with_for_update() if lock else query)
     if course is None:
         raise HTTPException(status.HTTP_404_NOT_FOUND, detail={"code": "COURSE_NOT_FOUND"})
     membership = database.get(CourseMember, (student.id, course.id))
-    if membership is None or membership.left_at is not None:
-        expected = JoinMode.OPEN if code is None else JoinMode.CODE
-        if course.archived_at is not None or course.join_mode != expected:
-            raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "COURSE_JOIN_UNAVAILABLE"})
-        set_membership(database, student, course, student, True, "学生自主加入", "self", current=membership)
+    joined = membership is not None and membership.left_at is None
+    expected = JoinMode.OPEN if code is None else JoinMode.CODE
+    if not joined and (course.archived_at is not None or course.join_mode != expected):
+        raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "COURSE_JOIN_UNAVAILABLE"})
     teacher_name = database.scalar(select(Account.display_name).where(Account.id == course.teacher_id))
+    return course, membership, joined, teacher_name
+
+
+def preview_join(database, student, course_id, code):
+    course, _, joined, teacher_name = join_target(database, student, course_id, code)
+    scheduled, conflicts, total, key = join_schedule(database, student, course.id) if not joined else (0, [], 0, None)
+    return JoinPreview(course=course_view(course, teacher_name, joined=joined), scheduled_count=scheduled,
+                       conflicts=conflicts, conflict_count=total, conflict_key=key)
+
+
+def join_course(database: Session, student: Account, course_id: int | None, code: CodeInput | None,
+                conflict_key: str | None = None) -> CourseView:
+    course, membership, joined, teacher_name = join_target(database, student, course_id, code, lock=True)
+    if not joined:
+        _, _, _, current_key = join_schedule(database, student, course.id)
+        if current_key is not None and current_key != conflict_key:
+            raise HTTPException(status.HTTP_409_CONFLICT, detail={"code": "COURSE_SCHEDULE_CHANGED"})
+        set_membership(database, student, course, student, True, "学生自主加入", "self", current=membership)
     return course_view(course, teacher_name, joined=True)

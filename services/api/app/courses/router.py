@@ -8,7 +8,7 @@ from ..accounts.router import Database, read_session, require_token, session_err
 from ..accounts.service import AccountError, authenticated_account
 from . import service
 from .models import COURSE_NAME_LIMIT
-from .schemas import CodeInput, CourseView, CourseWorkspace, NewCourse
+from .schemas import CodeInput, CourseView, CourseWorkspace, JoinPreview, NewCourse
 
 
 router = APIRouter(prefix="/api/courses", tags=["课程与选课"])
@@ -47,13 +47,28 @@ def create_course(body: NewCourse, request: Request, database: Database):
     return service.create_course(database, require_role(database, request, Role.TEACHER, mutation=True), body)
 
 
+@router.post("/join-code/preview", response_model=JoinPreview, response_model_exclude_none=True)
+def preview_code(body: CodeInput, request: Request, database: Database):
+    student = require_role(database, request, Role.STUDENT, mutation=False)
+    return service.preview_join(database, student, None, body)
+
+
+@router.post("/{course_id}/join/preview", response_model=JoinPreview, response_model_exclude_none=True)
+def preview_open(course_id: int, request: Request, database: Database):
+    student = require_role(database, request, Role.STUDENT, mutation=False)
+    return service.preview_join(database, student, course_id, None)
+
+
+ConflictKey = Annotated[str | None, Query(pattern=r"^[0-9a-f]{64}$")]
+
+
 @router.post("/join-code", response_model=CourseView, response_model_exclude_none=True)
-def join_by_code(body: CodeInput, request: Request, database: Database):
+def join_by_code(body: CodeInput, request: Request, database: Database, conflict_key: ConflictKey = None):
     student = require_role(database, request, Role.STUDENT, mutation=True)
-    return service.join_course(database, student, None, body)
+    return service.join_course(database, student, None, body, conflict_key)
 
 
 @router.post("/{course_id}/join", response_model=CourseView, response_model_exclude_none=True)
-def join_open(course_id: int, request: Request, database: Database):
+def join_open(course_id: int, request: Request, database: Database, conflict_key: ConflictKey = None):
     student = require_role(database, request, Role.STUDENT, mutation=True)
-    return service.join_course(database, student, course_id, None)
+    return service.join_course(database, student, course_id, None, conflict_key)

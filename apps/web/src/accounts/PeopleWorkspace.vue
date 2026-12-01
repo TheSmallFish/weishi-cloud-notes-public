@@ -310,8 +310,7 @@ onMounted(() => load())
 .people-search { display: grid; grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr) auto; align-items: end; gap: 12px; }
 .people label { margin: 0; }
 .people input:not([type="checkbox"]), .people select, .people textarea { width: 100%; display: block; margin-top: 4px; }
-.people select, .people textarea { background: var(--paper); color: var(--ink); border: 1px solid #bed0e5; border-radius: 9px; padding: 9px 12px; min-height: 45px; font: inherit; }
-.people textarea { resize: vertical; }
+.people select { background: var(--paper); color: var(--ink); border: 1px solid #bed0e5; border-radius: 9px; padding: 9px 12px; min-height: 45px; font: inherit; }
 .people-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .people-roles { margin: 0; padding: 5px 10px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .people-roles label { display: inline-flex; align-items: center; margin-right: 15px; font-weight: 500; gap: 4px; }

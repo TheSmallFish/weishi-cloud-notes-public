@@ -18,7 +18,7 @@
 *, *::before, *::after { box-sizing: border-box; }
 body { margin: 0; background: var(--canvas); }
 h1, h2, p, dl, dd { margin: 0; }
-button, input { font: inherit; }
+button, input, textarea { font: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: wait; opacity: .65; }
 :focus-visible { outline: 3px solid #5288df; outline-offset: 3px; }
@@ -48,6 +48,13 @@ input {
   width: 100%; min-height: 45px; padding: 9px 12px; color: var(--ink);
   border-radius: 9px; background: #fbfdff; border: 1px solid #bed0e5;
 }
+textarea {
+  display: block; width: 100%; min-width: 0; min-height: 5.75rem; padding: 10px 12px;
+  margin-top: 6px; border: 1px solid #bed0e5; border-radius: 10px;
+  color: var(--ink); background: #fbfdff; line-height: 1.55; resize: vertical;
+}
+textarea::placeholder { color: var(--muted); }
+textarea:disabled { color: var(--muted); background: var(--canvas); resize: none; }
 .password-control { position: relative; }
 .password-control input { padding-right: 64px; }
 .password-control .quiet { position: absolute; right: 10px; top: 7px; }

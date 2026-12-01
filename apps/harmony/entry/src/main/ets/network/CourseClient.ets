@@ -28,6 +28,24 @@ export interface CourseWorkspace {
   available: Course[];
 }
 
+export interface CourseConflict {
+  course_name: string;
+  course_starts_at: string;
+  enrolled_starts_at: string;
+}
+
+export interface CourseJoinPreview {
+  course: Course;
+  scheduled_count: number;
+  conflict_count: number;
+  conflicts: CourseConflict[];
+  conflict_key?: string;
+}
+
+function conflictQuery(key: string): string {
+  return key ? '?conflict_key=' + encodeURIComponent(key) : '';
+}
+
 export interface CourseDraft {
   name: string;
   term: string;
@@ -62,12 +80,22 @@ export class CourseClient {
     return requestApi(this.address, '/api/labs/courses/' + id, http.RequestMethod.DELETE, this.token);
   }
 
-  join(id: number): Promise<ApiResponse> {
-    return requestApi(this.address, COURSE_API + '/' + id + '/join', http.RequestMethod.POST, this.token);
+  preview(id: number): Promise<ApiResponse> {
+    return requestApi(this.address, COURSE_API + '/' + id + '/join/preview', http.RequestMethod.POST, this.token);
   }
 
-  joinByCode(code: string): Promise<ApiResponse> {
+  previewByCode(code: string): Promise<ApiResponse> {
     const body: CourseCode = { code: code };
-    return requestApi(this.address, COURSE_API + '/join-code', http.RequestMethod.POST, this.token, JSON.stringify(body));
+    return requestApi(this.address, COURSE_API + '/join-code/preview', http.RequestMethod.POST, this.token, JSON.stringify(body));
+  }
+
+  join(id: number, key: string = ''): Promise<ApiResponse> {
+    return requestApi(this.address, COURSE_API + '/' + id + '/join' + conflictQuery(key), http.RequestMethod.POST, this.token);
+  }
+
+  joinByCode(code: string, key: string = ''): Promise<ApiResponse> {
+    const body: CourseCode = { code: code };
+    return requestApi(this.address, COURSE_API + '/join-code' + conflictQuery(key), http.RequestMethod.POST,
+      this.token, JSON.stringify(body));
   }
 }

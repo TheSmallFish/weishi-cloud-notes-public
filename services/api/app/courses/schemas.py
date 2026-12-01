@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Annotated
 from uuid import UUID
 
@@ -31,6 +32,20 @@ class CourseView(BaseModel):
     historical: bool = False
     can_delete: bool = False
     member_count: int | None = None
+
+
+class CourseConflict(BaseModel):
+    course_name: str
+    course_starts_at: datetime
+    enrolled_starts_at: datetime
+
+
+class JoinPreview(BaseModel):
+    course: CourseView
+    scheduled_count: int
+    conflicts: list[CourseConflict]
+    conflict_count: int
+    conflict_key: str | None = None
 
 
 class CourseWorkspace(BaseModel):

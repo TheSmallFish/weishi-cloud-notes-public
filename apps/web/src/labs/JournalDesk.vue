@@ -176,7 +176,8 @@ onBeforeUnmount(() => {
         </tr>
       </tbody>
     </table></div>
-    <label>实验备注<textarea v-model="record.notes" rows="3" :disabled="!writable"></textarea></label>
+    <label>实验备注<textarea v-model="record.notes" rows="3" :disabled="!writable"
+      placeholder="记录测量条件、异常情况或补充说明"></textarea></label>
     <div class="controls">
       <button v-if="writable" class="secondary" @click="add">新增读数</button>
       <button v-if="writable" class="primary lab-inline" :disabled="busy || !!conflict" @click="save">保存记录</button>

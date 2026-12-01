@@ -4,7 +4,7 @@ import { PageNavigation } from '../workspace/PageNavigation';
 import { util } from '@kit.ArkTS';
 import { Role } from '../accounts/Roles';
 import { ApiResponse } from '../network/ApiClient';
-import { Course, CourseClient, CourseDraft, CourseWorkspace, JoinMode } from '../network/CourseClient';
+import { Course, CourseClient, CourseDraft, CourseJoinPreview, CourseWorkspace, JoinMode } from '../network/CourseClient';
 
 const WIDTH: string = '100%';
 const GAP: number = 12;
@@ -150,6 +150,33 @@ export struct CoursePanel {
     }
   }
 
+  private async confirmJoin(preview: CourseJoinPreview, changed: boolean): Promise<boolean> {
+    const first = preview.conflicts[0];
+    const details = [preview.course.name, preview.course.term + ' · ' + preview.course.teacher_name];
+    if (changed) details.push('课次安排已更新，请重新确认。');
+    if (first) {
+      details.push('检测到 ' + preview.conflict_count + ' 处课次重叠');
+      details.push('本课 ' + new Date(first.course_starts_at).toLocaleString() + ' 与「' + first.course_name + '」' +
+        new Date(first.enrolled_starts_at).toLocaleString() + ' 重叠。');
+      details.push('提示依据已发布的开课时间与签到截止。');
+    } else {
+      details.push(preview.scheduled_count > 0 ? '已发布课次暂未发现时间重叠。' : '暂无可核对的已发布课次。');
+    }
+    try {
+      const choice = await this.getUIContext().getPromptAction().showDialog({
+        title: $r('app.string.course_review_title'), message: details.join('\n'),
+        buttons: [
+          { text: $r('app.string.cancel'), color: $r('app.color.account_muted'), primary: true },
+          { text: first ? $r('app.string.course_continue_join') : $r('app.string.course_confirm_join'),
+            color: $r('app.color.account_blue') },
+        ]
+      });
+      return choice.index === 1;
+    } catch {
+      return false;
+    }
+  }
+
   private async join(id?: number): Promise<void> {
     if (this.busy) return;
     const code = this.code.trim();
@@ -163,13 +190,27 @@ export struct CoursePanel {
     this.notice = null;
     try {
       const client = this.client();
-      const response = id === undefined ? await client.joinByCode(code) : await client.join(id);
-      if (!this.accepts(response)) return;
-      const course = JSON.parse(response.data) as Course;
-      if (id === undefined) this.code = '';
-      this.showNotice($r('app.string.course_joined', course.name));
-      await this.refresh(this.activeSearch);
-      this.onNavigate();
+      let changed = false;
+      while (true) {
+        const reviewed = id === undefined ? await client.previewByCode(code) : await client.preview(id);
+        if (!this.accepts(reviewed)) return;
+        const preview = JSON.parse(reviewed.data) as CourseJoinPreview;
+        const confirmed = await this.confirmJoin(preview, changed);
+        if (!confirmed) return;
+        const key = preview.conflict_key ?? '';
+        const response = id === undefined ? await client.joinByCode(code, key) : await client.join(id, key);
+        if (response.error === 'COURSE_SCHEDULE_CHANGED') {
+          changed = true;
+          continue;
+        }
+        if (!this.accepts(response)) return;
+        const course = JSON.parse(response.data) as Course;
+        if (id === undefined) this.code = '';
+        this.showNotice($r('app.string.course_joined', course.name));
+        await this.refresh(this.activeSearch);
+        this.onNavigate();
+        return;
+      }
     } finally {
       this.busy = false;
     }
@@ -217,7 +258,10 @@ export struct CoursePanel {
         .selected(this.modeIndex).value(MODE_LABELS[this.modeIndex]).enabled(!this.busy)
         .onSelect((index: number) => { this.modeIndex = index; })
       Text($r('app.string.course_description')).fontSize(14)
-      TextArea({ text: this.description }).enabled(!this.busy)
+      TextArea({ text: this.description, placeholder: $r('app.string.course_description') })
+        .width(WIDTH).height(104).fontSize(15).fontColor($r('app.color.account_ink'))
+        .backgroundColor($r('app.color.account_paper')).border({ width: 1, color: $r('app.color.account_canvas') })
+        .borderRadius(GAP).padding(GAP).enabled(!this.busy)
         .onChange((value: string) => { this.description = value; })
       Row({ space: GAP }) {
         Button($r('app.string.course_save')).enabled(!this.busy).backgroundColor($r('app.color.account_blue'))

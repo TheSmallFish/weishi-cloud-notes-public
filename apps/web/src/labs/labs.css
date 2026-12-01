@@ -10,13 +10,12 @@
 .lab-form, .lab-inset { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 15px; }
 .lab-form { display: grid; gap: 12px; }
 .lab-form label, .lab-inset label { display: block; min-width: 0; margin: 0; }
-.lab-form input, .lab-form select, .lab-form textarea, .lab-inset textarea, .lab-space select {
+.lab-form input, .lab-form select, .lab-space select {
   display: block; width: 100%; margin-top: 4px; font: inherit; color: var(--ink);
 }
-.lab-space select, .lab-form textarea, .lab-inset textarea {
+.lab-space select {
   min-height: 42px; padding: 7px 9px; border: 1px solid var(--line); border-radius: 7px; background: var(--paper);
 }
-.lab-space textarea { resize: vertical; }
 .lab-form fieldset { border: 1px solid var(--line); border-radius: 9px; min-inline-size: 0; margin: 0; }
 .lab-form legend { padding: 0 5px; font-weight: 600; }
 .lab-space .lab-check { display: inline-flex; align-items: center; gap: 6px; min-height: 37px; font-weight: 500; }

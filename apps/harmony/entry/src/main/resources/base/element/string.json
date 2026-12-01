@@ -763,6 +763,9 @@
     {
       "name": "course_history_empty",
       "value": "暂无历史课程。"
-    }
+    },
+    {"name": "course_review_title", "value": "确认选课"},
+    {"name": "course_confirm_join", "value": "确认加入"},
+    {"name": "course_continue_join", "value": "仍然加入"}
   ]
 }
