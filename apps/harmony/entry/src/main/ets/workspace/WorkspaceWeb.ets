@@ -64,6 +64,8 @@ export struct WorkspaceWeb {
     if (this.exporting) return;
     this.exporting = true;
     this.clearFeedback();
+    this.message = $r('app.string.workspace_file_loading');
+    this.feedbackError = false;
     const request = http.createHttp();
     try {
       const response = await request.request(address, {
@@ -72,14 +74,18 @@ export struct WorkspaceWeb {
         connectTimeout: DOWNLOAD_TIMEOUT_MS, readTimeout: DOWNLOAD_TIMEOUT_MS
       });
       if (response.responseCode !== http.ResponseCode.OK || !(response.result instanceof ArrayBuffer)) {
-        this.showFeedback($r('app.string.workspace_file_failed'), true);
+        const denied = response.responseCode === 401 || response.responseCode === 403;
+        this.showFeedback(denied ? $r('app.string.workspace_file_denied') : $r('app.string.workspace_file_failed'), true);
         return;
       }
       const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
       const options = new picker.DocumentSaveOptions();
       options.newFileNames = [downloadName(response.header, address)];
       const uris = await new picker.DocumentViewPicker(context).save(options);
-      if (!uris.length) return;
+      if (!uris.length) {
+        this.clearFeedback();
+        return;
+      }
       const file = await fileIo.open(uris[0], fileIo.OpenMode.WRITE_ONLY | fileIo.OpenMode.CREATE | fileIo.OpenMode.TRUNC);
       try {
         const written = await fileIo.write(file.fd, response.result);

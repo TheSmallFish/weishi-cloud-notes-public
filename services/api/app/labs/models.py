@@ -1,7 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import Boolean, DateTime, Float, ForeignKey, JSON, String, Text, UniqueConstraint
-from sqlalchemy.dialects.mysql import MEDIUMBLOB
+from sqlalchemy.dialects.mysql import LONGBLOB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from ..database import Base
@@ -134,7 +134,7 @@ class Material(Base):
     kind: Mapped[str] = mapped_column(String(16))
     name: Mapped[str] = mapped_column(String(200))
     mime: Mapped[str] = mapped_column(String(64))
-    content: Mapped[bytes] = mapped_column(MEDIUMBLOB())
+    content: Mapped[bytes] = mapped_column(LONGBLOB())
     created_at: Mapped[datetime] = mapped_column(DateTime)
 
 

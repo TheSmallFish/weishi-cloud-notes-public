@@ -1,4 +1,5 @@
 <script setup>
+import { confirmBatch } from '../api/request.js'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
@@ -6,7 +7,7 @@ import { nextTick, onMounted, ref, watch } from 'vue'
 import { ChevronRight, ClipboardList, Download, FileSpreadsheet, Layers, Upload } from 'lucide-vue-next'
 import SectionTabs from '../workspace/SectionTabs.vue'
 import DefinitionForm from './DefinitionForm.vue'
-import { at, lab, labPath, upload } from './labApi.js'
+import { at, fileSize, lab, labPath, upload } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
 
 const props = defineProps({ initialBatch: Number })
@@ -16,6 +17,8 @@ const tab = ref('imports')
 const category = ref('people')
 const term = ref('')
 const file = ref(null)
+const limits = ref(null)
+const confirming = ref(false)
 const current = ref(null)
 const history = ref([])
 const nextBefore = ref(null)
@@ -42,7 +45,9 @@ async function loadHistory(before = null) {
 }
 async function refresh() {
   await loadHistory()
-  templates.value = await lab('/templates')
+  const [availableTemplates, configuredLimits] = await Promise.all([lab('/templates'), lab('/limits')])
+  templates.value = availableTemplates
+  limits.value = configuredLimits
 }
 function selectBatch(id) {
   return run(async () => {
@@ -70,8 +75,13 @@ function preview() {
 
 function confirm() {
   return run(async () => {
-    current.value = await lab('/imports/' + current.value.id + '/confirm', 'POST')
-    await loadHistory()
+    confirming.value = true
+    try {
+      current.value = await confirmBatch(labPath + '/imports/' + current.value.id + '/confirm')
+      await loadHistory()
+    } finally {
+      confirming.value = false
+    }
   }, '已写入本批数据。')
 }
 
@@ -121,6 +131,7 @@ onMounted(async () => {
           <label>目标学期<input v-model="term" required></label>
         </div>
         <p class="lab-note">{{ help[category] }}</p>
+        <p v-if="limits" class="lab-note">每批最多 {{ limits.import_rows }} 行，单个文件不超过 {{ fileSize(limits.import_bytes) }}。</p>
         <label>CSV 或 XLSX 文件<input :key="category" type="file" accept=".csv,.xlsx" required @change="chooseFile"></label>
         <div class="controls">
           <a class="lab-link import-download" :href="labPath + '/imports/template?category=' + category"><Download :size="16" aria-hidden="true" />下载中文模板</a>
@@ -164,7 +175,7 @@ onMounted(async () => {
           </table>
         </div>
         <div class="controls">
-          <button v-if="current.status === 'preview' && !current.counts.error" class="primary lab-inline" :disabled="busy" @click="confirm">确认整批写入</button>
+          <button v-if="current.status === 'preview' && !current.counts.error" class="primary lab-inline" :disabled="busy" @click="confirm">{{ confirming ? '正在写入整批数据…' : '确认整批写入' }}</button>
           <a v-if="current.counts.error" class="lab-link" :href="labPath + '/imports/' + current.id + '/errors.csv'">下载错误清单</a>
           <ConfirmAction v-if="current.status === 'preview'" :key="current.id" label="删除预检"
             message="删除此预检批次及其校验结果？" :busy="busy" @confirm="discardPreview(current.id)" />

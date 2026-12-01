@@ -553,6 +553,14 @@
       "value": "打开实验工作区"
     },
     {
+      "name": "workspace_file_loading",
+      "value": "正在准备导出文件…"
+    },
+    {
+      "name": "workspace_file_denied",
+      "value": "下载权限或登录状态已变化，请重新登录后再试。"
+    },
+    {
       "name": "workspace_file_saved",
       "value": "文件已保存。"
     },

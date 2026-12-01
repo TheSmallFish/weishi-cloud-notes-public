@@ -73,14 +73,14 @@ def scalar_text(value):
 def parse_excel(data):
     with ZipFile(BytesIO(data)) as archive:
         if sum(item.file_size for item in archive.infolist()) > IMPORT_FILE_BYTES * SPREADSHEET_EXPANSION_FACTOR:
-            fail("FILE_TOO_LARGE", 413)
+            fail("SPREADSHEET_TOO_LARGE", 413)
     workbook = load_workbook(BytesIO(data), read_only=True, data_only=True, keep_links=False)
     try:
         if not workbook.worksheets:
             fail("INVALID_SPREADSHEET", 422)
         sheet = workbook.worksheets[0]
         sheet.reset_dimensions()
-        yield from sheet.iter_rows(max_row=IMPORT_ROWS + 2, values_only=True)
+        yield from sheet.iter_rows(values_only=True)
     finally:
         workbook.close()
 

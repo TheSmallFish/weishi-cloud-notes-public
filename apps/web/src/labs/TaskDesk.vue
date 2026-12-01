@@ -1,4 +1,5 @@
 <script setup>
+import { downloadFile } from '../api/request.js'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
@@ -25,6 +26,9 @@ const withdrawing = ref(false)
 const reason = ref('')
 const participation = ref({ student: null, extension_at: '', exempt: false, reason: '' })
 const progress = ref(null)
+const exporting = ref(false)
+const embedded = new URLSearchParams(location.search).get('embedded') === '1'
+const progressDownload = computed(() => labPath + prefix + '/progress.csv?scope=' + scope.value)
 const scope = ref('all')
 const queue = ref('')
 const queueFilter = ref(props.initialTab === 'review' ? 'needs-review' : '')
@@ -65,6 +69,14 @@ function open(key) {
 }
 async function loadProgress() {
   progress.value = await lab(prefix + '/progress?scope=' + scope.value)
+}
+async function exportProgress() {
+  exporting.value = true
+  try {
+    await run(() => downloadFile(progressDownload.value, '教学进度.csv'), '已生成教学进度表，请在浏览器下载列表查看。')
+  } finally {
+    exporting.value = false
+  }
 }
 function mutate(path, method, body, note) {
   return run(async () => {
@@ -248,7 +260,10 @@ onMounted(() => run(refresh))
           <select aria-label="统计范围" v-model="scope" @change="run(loadProgress)">
             <option value="all">全部参与者</option><option value="active">当前成员</option><option value="historical">历史成员</option>
           </select>
-          <a class="lab-link" :href="labPath + prefix + '/progress.csv?scope=' + scope">导出同口径 CSV</a>
+          <a v-if="embedded" class="lab-link" :href="progressDownload">导出同口径 CSV</a>
+          <button v-else class="secondary" type="button" :disabled="busy || exporting" @click="exportProgress">
+            {{ exporting ? '正在生成 CSV…' : '导出同口径 CSV' }}
+          </button>
         </div>
         <template v-if="progress">
           <div v-if="task.teacher" class="lab-chips"><span v-for="(label, key) in progressLabels" :key="key" class="lab-state">{{ label }} {{ progress.counts[key] }}</span></div>

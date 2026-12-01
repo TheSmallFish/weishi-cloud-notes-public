@@ -27,9 +27,10 @@ COOKIE_SECURE = os.getenv("WEISHI_COOKIE_SECURE", "true").casefold() == "true"
 SESSION_TTL_MINUTES = int(os.getenv("WEISHI_SESSION_TTL_MINUTES", "480"))
 PASSWORD_MIN_LENGTH = int(os.getenv("WEISHI_PASSWORD_MIN_LENGTH", "10"))
 ACCOUNT_PAGE_SIZE = int(os.getenv("WEISHI_ACCOUNT_PAGE_SIZE", "20"))
-LAB_FILE_BYTES = int(os.getenv("WEISHI_LAB_FILE_BYTES", str(4 * 1024 * 1024)))
-IMPORT_ROWS = int(os.getenv("WEISHI_IMPORT_ROWS", "300"))
-IMPORT_FILE_BYTES = int(os.getenv("WEISHI_IMPORT_FILE_BYTES", str(2 * 1024 * 1024)))
+DEFAULT_FILE_BYTES = 20 * 1024 * 1024
+LAB_FILE_BYTES = int(os.getenv("WEISHI_LAB_FILE_BYTES", str(DEFAULT_FILE_BYTES)))
+IMPORT_ROWS = int(os.getenv("WEISHI_IMPORT_ROWS", "1000"))
+IMPORT_FILE_BYTES = int(os.getenv("WEISHI_IMPORT_FILE_BYTES", str(DEFAULT_FILE_BYTES)))
 WORKSPACE_DIST = os.getenv(
     "WEISHI_WORKSPACE_DIST", str(Path(__file__).resolve().parents[3] / "apps" / "web" / "dist"),
 )

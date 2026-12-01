@@ -6,7 +6,7 @@ from pydantic import BaseModel
 from ..accounts.models import Account, Role
 from ..accounts.router import Database
 from ..courses.schemas import CodeInput
-from ..settings import IMPORT_FILE_BYTES, LAB_FILE_BYTES
+from ..settings import IMPORT_FILE_BYTES, IMPORT_ROWS, LAB_FILE_BYTES
 from . import charts, dashboard, imports, journal, planning, quiz_import, reports, results, sessions
 from .access import actor_of, fail, require_role
 from .schemas import (
@@ -51,6 +51,11 @@ async def uploaded_bytes(request: Request, limit: int) -> bytes:
     if not data:
         fail("FILE_EMPTY", 422)
     return bytes(data)
+
+
+@router.get("/limits")
+def file_limits(actor: Actor):
+    return {"import_rows": IMPORT_ROWS, "import_bytes": IMPORT_FILE_BYTES, "material_bytes": LAB_FILE_BYTES}
 
 
 @router.get("/templates")
