@@ -471,7 +471,7 @@ struct Index {
       }
       .width(FULL_WIDTH)
       .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
-      .backgroundColor($r('app.color.account_paper'))
+      .backgroundColor(this.workspace === WorkspacePage.Profile ? Color.Transparent : $r('app.color.account_paper'))
       .foregroundColor($r('app.color.account_ink'))
       .borderRadius(PANEL_RADIUS)
       .clip(true)

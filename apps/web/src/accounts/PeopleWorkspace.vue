@@ -10,7 +10,7 @@ import SectionTabs from '../workspace/SectionTabs.vue'
 const PEOPLE_PAGE_SIZE = 10
 const roleTabs = [{ id: '', label: '全部人员' }, ...Object.entries(roles).map(([id, role]) => ({ id, label: role.label }))]
 
-defineProps({ ownLogin: { type: String, required: true } })
+const props = defineProps({ ownLogin: { type: String, required: true }, initialRole: String })
 const emit = defineEmits(['session-expired'])
 const rows = ref([])
 const busy = ref(false)
@@ -20,7 +20,7 @@ const draftQuery = ref('')
 const draftStatus = ref('')
 const query = ref('')
 const status = ref('')
-const selectedRole = ref('')
+const selectedRole = ref(props.initialRole ?? '')
 const cursorStack = ref([null])
 const nextAfter = ref(null)
 const editor = ref(null)

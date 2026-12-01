@@ -5,6 +5,7 @@ import LaunchScreen from './workspace/LaunchScreen.vue'
 import AuthLayout from './accounts/AuthLayout.vue'
 import FeedbackMessage from './workspace/FeedbackMessage.vue'
 import AccountSettings from './accounts/AccountSettings.vue'
+import AdminDashboard from './workspace/AdminDashboard.vue'
 import WorkDashboard from './workspace/WorkDashboard.vue'
 import WorkspaceNav from './workspace/WorkspaceNav.vue'
 import AdminLab from './labs/AdminLab.vue'
@@ -34,6 +35,8 @@ const requestedSection = query.get('section')
 const requestedBatch = embedded ? Number(query.get('batch')) || null : null
 const requestedRole = query.get('role')
 const workspaceTab = ref('')
+const peopleRole = ref('')
+const importBatch = ref(requestedBatch)
 const courseOptions = ref([])
 const labSelection = ref({ mode: 'course', course: requestedCourse })
 const labBack = ref('courses')
@@ -48,7 +51,9 @@ watch(account, (value) => {
   }
 })
 watch(role, (nextRole) => {
-  workspaceTab.value = nextRole === 'admin' ? 'people' : 'dashboard'
+  workspaceTab.value = 'dashboard'
+  peopleRole.value = ''
+  importBatch.value = requestedBatch
   if (!embedded) return
   if (requestedSection === 'admin' && nextRole === 'admin') workspaceTab.value = 'admin-lab'
   if (requestedSection === 'notices' && nextRole) showNotices()
@@ -61,8 +66,18 @@ function enterCourse({ id, courses }) {
   workspaceTab.value = 'lab'
   window.scrollTo(0, 0)
 }
+function openPeople(filter = '') {
+  navigate('people')
+  peopleRole.value = filter
+}
+function openImports(batch = null) {
+  navigate('admin-lab')
+  importBatch.value = batch
+}
 function navigate(section) {
   if (section === 'notices') return showNotices()
+  if (section === 'people') peopleRole.value = ''
+  if (section === 'admin-lab') importBatch.value = requestedBatch
   workspaceTab.value = section
   window.scrollTo(0, 0)
 }
@@ -126,11 +141,13 @@ function submitPassword() {
           <button class="quiet lab-return" type="button" @click="navigate('dashboard')">返回工作台</button>
         </div>
         <div v-if="workspaceTab === 'dashboard'" class="workspace-body">
-          <WorkDashboard :key="role" :role="role" :user="account.display_name"
+          <AdminDashboard v-if="role === 'admin'" :user="account.display_name"
+            @people="openPeople" @imports="openImports" @expired="expireSession" />
+          <WorkDashboard v-else :key="role" :role="role" :user="account.display_name"
             @navigate="navigate" @open="openWork" @notice="showNotices" @expired="expireSession" />
         </div>
         <div v-else-if="role === 'admin' && workspaceTab === 'people'" class="workspace-body">
-          <PeopleWorkspace :own-login="account.login_name" @session-expired="expireSession" />
+          <PeopleWorkspace :key="peopleRole" :initial-role="peopleRole" :own-login="account.login_name" @session-expired="expireSession" />
         </div>
         <div v-else-if="role !== 'admin' && workspaceTab === 'courses'" class="workspace-body">
           <CoursesWorkspace :key="role" :role="role" @session-expired="expireSession" @open="enterCourse" />
@@ -142,7 +159,7 @@ function submitPassword() {
             :show-back="!embedded || requestedSection === 'dashboard'" @back="navigate(labBack)" @expired="expireSession" />
         </div>
         <div v-else-if="role === 'admin' && workspaceTab === 'admin-lab'" class="workspace-body">
-          <AdminLab :initial-batch="requestedBatch" @expired="expireSession" />
+          <AdminLab :key="importBatch" :initial-batch="importBatch" @expired="expireSession" />
         </div>
         <div v-else class="workspace-body">
           <AccountSettings :account="account" :role="role" :busy="busy" :save-phone="savePhone"

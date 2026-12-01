@@ -753,6 +753,14 @@
       "value": "请输入有效的电话号码，或清空后保存。"
     },
     {
+      "name": "profile_personal_info",
+      "value": "个人信息"
+    },
+    {
+      "name": "profile_security",
+      "value": "账号与安全"
+    },
+    {
       "name": "profile_help",
       "value": "账号帮助"
     },

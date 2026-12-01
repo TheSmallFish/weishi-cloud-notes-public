@@ -1,13 +1,12 @@
 <script setup>
 import PagedList from './PagedList.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { ArrowRight, Bell, BookOpen, CalendarDays, ChevronRight, CircleCheck, ClipboardList, RotateCw } from 'lucide-vue-next'
+import { Bell, BookOpen, CalendarDays, ChevronRight, CircleCheck, ClipboardList, RotateCw } from 'lucide-vue-next'
 import { lab } from '../labs/labApi.js'
 import { useLabAction } from '../labs/useLabAction.js'
-import CampusPhoto from './CampusPhoto.vue'
-import LabSchematic from './LabSchematic.vue'
+import WorkspaceBanner from './WorkspaceBanner.vue'
 import WorkItem from './WorkItem.vue'
-import { deadlineLabel, isToday, summaries, todayLabel } from './workItems.js'
+import { deadlineLabel, isToday, summaries } from './workItems.js'
 
 const props = defineProps({ role: String, user: String })
 const emit = defineEmits(['open', 'navigate', 'notice', 'expired'])
@@ -54,21 +53,8 @@ onBeforeUnmount(() => compactScreen.removeEventListener('change', resize))
 
 <template>
   <section class="work-dashboard" aria-labelledby="work-title" :aria-busy="busy">
-    <header class="work-banner">
-      <CampusPhoto :scene="teacher ? 'teacher' : 'student'">
-        <div class="work-banner__layout">
-          <div class="work-banner__copy">
-            <p class="work-banner__date"><CalendarDays :size="16" aria-hidden="true" />{{ todayLabel() }}</p>
-            <h1 id="work-title">{{ teacher ? '教学工作台' : '学习工作台' }}</h1>
-            <p class="work-banner__greeting">{{ user }}，你好</p>
-            <button class="work-banner__button" type="button" @click="emit('navigate', 'courses')">
-              {{ teacher ? '查看教学课程' : '查看我的课程' }} <ArrowRight :size="16" aria-hidden="true" />
-            </button>
-          </div>
-          <LabSchematic variant="cover" />
-        </div>
-      </CampusPhoto>
-    </header>
+    <WorkspaceBanner :scene="role" :title="teacher ? '教学工作台' : '学习工作台'" :user="user"
+      :action="teacher ? '查看教学课程' : '查看我的课程'" @action="emit('navigate', 'courses')" />
 
     <div v-if="error" class="work-panel work-message" role="alert">
       <p>{{ error }}</p><button class="secondary" type="button" @click="load">重新加载</button>

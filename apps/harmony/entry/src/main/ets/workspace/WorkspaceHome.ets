@@ -9,7 +9,8 @@ const RADIUS: number = 16;
 const HERO_INITIAL_HEIGHT: number = 162;
 const HERO_MIN_HEIGHT: number = 124;
 const HERO_MAX_HEIGHT: number = 248;
-const HERO_VIEWPORT_SHARE: number = 0.31;
+const HERO_VIEWPORT_SHARE: number = 0.29;
+const WIDE_VIEWPORT: number = 680;
 
 @Component
 export struct WorkspaceHome {
@@ -24,6 +25,7 @@ export struct WorkspaceHome {
   @State private failed: boolean = false;
   @State private heroHeight: number = HERO_INITIAL_HEIGHT;
   @State private viewportHeight: number = 0;
+  @State private wide: boolean = false;
 
   aboutToAppear(): void {
     this.loadOverview();
@@ -127,7 +129,7 @@ export struct WorkspaceHome {
       Column({ space: SECTION_GAP }) {
         CampusHero({
           photo: $r('app.media.campus_minggugong'), title: $r('app.string.admin_home_title'),
-          caption: this.displayName, tileHeight: this.heroHeight
+          caption: this.displayName, tileHeight: this.heroHeight, wide: this.wide
         })
         this.PeopleOverview()
         this.PendingImports()
@@ -137,9 +139,11 @@ export struct WorkspaceHome {
           this.Action($r('app.string.people_open'), $r('app.string.admin_people_detail'), () => { this.onOpen(''); })
           this.Action($r('app.string.workspace_admin_tools'), $r('app.string.admin_import_detail'), this.onAdditional)
         }.width(WIDTH).alignItems(HorizontalAlign.Start)
-      }.width(WIDTH).constraintSize({ minHeight: this.viewportHeight }).justifyContent(FlexAlign.SpaceBetween)
+      }.width(WIDTH).constraintSize({ minHeight: this.wide ? 0 : this.viewportHeight })
+        .justifyContent(this.wide ? FlexAlign.Start : FlexAlign.SpaceBetween)
     }.width(WIDTH).height(WIDTH).align(Alignment.Top).scrollBar(BarState.Auto).onSizeChange((_before: SizeOptions, current: SizeOptions) => {
       this.viewportHeight = Number(current.height);
+      this.wide = Number(current.width) >= WIDE_VIEWPORT;
       this.heroHeight = Math.min(HERO_MAX_HEIGHT, Math.max(HERO_MIN_HEIGHT, this.viewportHeight * HERO_VIEWPORT_SHARE));
     })
   }

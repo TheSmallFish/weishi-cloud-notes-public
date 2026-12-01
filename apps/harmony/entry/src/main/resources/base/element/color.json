@@ -33,6 +33,10 @@
       "value": "#FFF2F0"
     },
     {
+      "name": "account_line",
+      "value": "#DCE5F2"
+    },
+    {
       "name": "account_canvas",
       "value": "#F4F7FC"
     }

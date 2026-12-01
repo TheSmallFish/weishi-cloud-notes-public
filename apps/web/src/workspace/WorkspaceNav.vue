@@ -5,6 +5,7 @@ import { Bell, BookOpen, Database, FlaskConical, LayoutDashboard, UserRound, Use
 const props = defineProps({ role: String, active: String })
 const emit = defineEmits(['navigate'])
 const items = computed(() => props.role === 'admin' ? [
+  { id: 'dashboard', name: '工作台', icon: LayoutDashboard },
   { id: 'people', name: '人员管理', icon: Users },
   { id: 'admin-lab', name: '导入与模板', icon: Database },
   { id: 'account', name: '我的账号', icon: UserRound },
