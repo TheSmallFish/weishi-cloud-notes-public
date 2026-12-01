@@ -1,8 +1,8 @@
 <script setup>
 import { computed, ref, watch } from 'vue'
-import { FlaskConical, LogOut } from 'lucide-vue-next'
+import { LogOut } from 'lucide-vue-next'
 import LaunchScreen from './workspace/LaunchScreen.vue'
-import CampusPhoto from './workspace/CampusPhoto.vue'
+import AuthLayout from './accounts/AuthLayout.vue'
 import FeedbackMessage from './workspace/FeedbackMessage.vue'
 import AccountSettings from './accounts/AccountSettings.vue'
 import WorkDashboard from './workspace/WorkDashboard.vue'
@@ -108,7 +108,7 @@ function submitPassword() {
 
 <template>
   <LaunchScreen v-if="launching" @finished="launching = false" />
-  <main v-else class="page" :class="{ embedded }">
+  <main v-else class="page" :class="{ embedded, 'auth-page': !embedded && page !== 'workspace' }">
     <section v-if="page === 'workspace'" class="workspace shell">
       <WorkspaceNav v-if="!embedded" :role="role" :active="workspaceTab" @navigate="navigate" />
       <div class="shell-main">
@@ -152,68 +152,61 @@ function submitPassword() {
       </div>
     </section>
 
-    <section v-else class="sign-layout panel">
-      <CampusPhoto v-if="!embedded" scene="auth">
-        <div class="sign-campus__wordmark"><FlaskConical :size="25" aria-hidden="true" />唯实云记</div>
-        <p>南京航空航天大学 · 实验课程</p>
-      </CampusPhoto>
-      <div class="auth-card">
-        <div class="auth-brand small-wordmark">唯实云记</div>
-        <p v-if="page === 'loading'" class="description" role="status">正在检查登录状态…</p>
-        <template v-else-if="page === 'login'">
-          <h1>登录</h1>
-          <form @submit.prevent="submitLogin">
-            <label for="login-name">登录账号</label>
-            <input id="login-name" v-model="loginName" placeholder="输入学号或登录账号"
-              autocomplete="username" required :disabled="busy">
-            <div class="field-heading">
-              <label for="password">密码</label>
-              <button class="quiet" type="button" :aria-expanded="help" aria-controls="reset-help"
-                @click="help = !help">忘记密码</button>
-            </div>
-            <div class="password-control">
-              <input id="password" v-model="password" :type="visible ? 'text' : 'password'"
-                autocomplete="current-password" required :disabled="busy">
-              <button class="quiet" type="button" :aria-pressed="visible"
-                :aria-label="visible ? '隐藏密码' : '显示密码'" @click="visible = !visible">
-                {{ visible ? '隐藏' : '显示' }}
-              </button>
-            </div>
-            <p v-show="help" id="reset-help" class="help-note">请联系课程管理员重置密码。</p>
-            <button class="primary" type="submit" :disabled="busy">{{ busy ? '正在登录…' : '登录' }}</button>
-          </form>
-        </template>
-        <template v-else-if="page === 'password'">
-          <h1>{{ account.must_change_password ? '首次登录修改密码' : '修改密码' }}</h1>
-          <p class="description">{{ account.must_change_password ? '设置新密码后进入工作区。' : '保存新密码后，其他设备需要重新登录。' }}</p>
-          <form @submit.prevent="submitPassword">
-            <template v-if="!account.must_change_password">
-              <label for="current-password">当前密码</label>
-              <input id="current-password" v-model="current" type="password" autocomplete="current-password" required :disabled="busy">
-            </template>
-            <label for="new-password">新密码</label>
-            <input id="new-password" v-model="next" type="password" autocomplete="new-password" required :disabled="busy">
-            <label for="confirm-password">确认密码</label>
-            <input id="confirm-password" v-model="repeated" type="password" autocomplete="new-password" required :disabled="busy">
-            <button class="primary" type="submit" :disabled="busy">{{ busy ? '正在保存…' : '保存密码' }}</button>
-          </form>
-          <button v-if="account.must_change_password" class="quiet" type="button" :disabled="busy" @click="signOut">退出登录</button>
-          <button v-else class="quiet" type="button" :disabled="busy" @click="cancelPasswordChange">取消</button>
-        </template>
-        <template v-else>
-          <h1>选择工作区</h1>
-          <p class="description">请选择本次使用的角色。</p>
-          <div class="role-options">
-            <button v-for="available in account.roles" :key="available" class="secondary"
-              type="button" @click="selectRole(available)">
-              {{ roles[available].label }} · {{ roles[available].title }}
+    <AuthLayout v-else :embedded="embedded">
+      <p v-if="page === 'loading'" class="description" role="status">正在检查登录状态…</p>
+      <template v-else-if="page === 'login'">
+        <h1>登录</h1>
+        <form @submit.prevent="submitLogin">
+          <label for="login-name">登录账号</label>
+          <input id="login-name" v-model="loginName" placeholder="输入学号或登录账号"
+            autocomplete="username" required :disabled="busy">
+          <div class="field-heading">
+            <label for="password">密码</label>
+            <button class="quiet" type="button" :aria-expanded="help" aria-controls="reset-help"
+              @click="help = !help">忘记密码</button>
+          </div>
+          <div class="password-control">
+            <input id="password" v-model="password" :type="visible ? 'text' : 'password'"
+              autocomplete="current-password" required :disabled="busy">
+            <button class="quiet" type="button" :aria-pressed="visible"
+              :aria-label="visible ? '隐藏密码' : '显示密码'" @click="visible = !visible">
+              {{ visible ? '隐藏' : '显示' }}
             </button>
           </div>
-          <p v-if="account.roles.length === 0" class="description">此账号尚未分配角色，请联系管理员。</p>
-          <button class="quiet" type="button" :disabled="busy" @click="signOut">退出登录</button>
-        </template>
-        <FeedbackMessage :message="validation || message" kind="error" @dismiss="validation = ''; message = ''" />
-      </div>
-    </section>
+          <p v-show="help" id="reset-help" class="help-note">请联系课程管理员重置密码。</p>
+          <button class="primary" type="submit" :disabled="busy">{{ busy ? '正在登录…' : '登录' }}</button>
+        </form>
+      </template>
+      <template v-else-if="page === 'password'">
+        <h1>{{ account.must_change_password ? '首次登录修改密码' : '修改密码' }}</h1>
+        <p class="description">{{ account.must_change_password ? '设置新密码后进入工作区。' : '保存新密码后，其他设备需要重新登录。' }}</p>
+        <form @submit.prevent="submitPassword">
+          <template v-if="!account.must_change_password">
+            <label for="current-password">当前密码</label>
+            <input id="current-password" v-model="current" type="password" autocomplete="current-password" required :disabled="busy">
+          </template>
+          <label for="new-password">新密码</label>
+          <input id="new-password" v-model="next" type="password" autocomplete="new-password" required :disabled="busy">
+          <label for="confirm-password">确认密码</label>
+          <input id="confirm-password" v-model="repeated" type="password" autocomplete="new-password" required :disabled="busy">
+          <button class="primary" type="submit" :disabled="busy">{{ busy ? '正在保存…' : '保存密码' }}</button>
+        </form>
+        <button v-if="account.must_change_password" class="quiet" type="button" :disabled="busy" @click="signOut">退出登录</button>
+        <button v-else class="quiet" type="button" :disabled="busy" @click="cancelPasswordChange">取消</button>
+      </template>
+      <template v-else>
+        <h1>选择工作区</h1>
+        <p class="description">请选择本次使用的角色。</p>
+        <div class="role-options">
+          <button v-for="available in account.roles" :key="available" class="secondary"
+            type="button" @click="selectRole(available)">
+            {{ roles[available].label }} · {{ roles[available].title }}
+          </button>
+        </div>
+        <p v-if="account.roles.length === 0" class="description">此账号尚未分配角色，请联系管理员。</p>
+        <button class="quiet" type="button" :disabled="busy" @click="signOut">退出登录</button>
+      </template>
+      <FeedbackMessage :message="validation || message" kind="error" @dismiss="validation = ''; message = ''" />
+    </AuthLayout>
   </main>
 </template>

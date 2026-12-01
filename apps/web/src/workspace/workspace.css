@@ -199,18 +199,8 @@
 .work-mobile-links button > svg:last-child { margin-left: auto; }
 .work-mobile-links .work-unread { padding: 1px 5px; }
 
-.sign-layout { display: grid; grid-template-columns: 1.22fr 1fr; max-width: 1000px; min-height: 476px; }
-.sign-layout .auth-card { align-self: center; padding: clamp(26px, 4.2vw, 64px); }
-.sign-layout .auth-brand { display: none; }
-.campus-photo[data-scene='auth'] { --photo-focus: 75% 53%; }
-.campus-photo[data-scene='student'] { --photo-focus: 55% 67%; }
+.campus-photo[data-scene='student'] { --photo-focus: 50% 30%; }
 .campus-photo[data-scene='teacher'] { --photo-focus: 50% 38%; }
-.campus-photo--auth::after { background: linear-gradient(0deg, #0e2344e8, #112c5133 70%); }
-.campus-photo--auth .campus-photo__content { position: absolute; inset: auto 22px 22px clamp(24px, 4vw, 48px); }
-.sign-campus__wordmark { display: flex; gap: 10px; align-items: center; font-size: clamp(29px, 4vw, 43px); font-weight: 740; letter-spacing: .055em; }
-.campus-photo--auth p { margin-top: 7px; color: #e0ecff; font-size: 14px; }
-.page.embedded .sign-layout { display: block; min-height: 0; max-width: 440px; margin-inline: auto; }
-.page.embedded .sign-layout .auth-brand { display: flex; }
 
 @media (max-width: 1100px) {
   .work-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -238,10 +228,6 @@
   .work-stat__arrow { display: block; }
 }
 @media (max-width: 640px) {
-  .sign-layout { grid-template-columns: minmax(0, 1fr); width: min(100%, 425px); min-height: 0; }
-  .sign-layout .campus-photo--auth { min-height: 150px; }
-  .campus-photo--auth .campus-photo__content { inset: auto 20px 20px; }
-  .sign-layout .auth-card { padding: 23px; }
   .work-dashboard { gap: 10px; }
   .work-banner .campus-photo__content { min-height: 138px; padding: 17px 16px 22px; }
   .work-banner__date { margin-bottom: 4px; font-size: 11px; }

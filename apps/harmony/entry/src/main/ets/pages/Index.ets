@@ -18,7 +18,7 @@ import { CoursePanel } from '../courses/CoursePanel';
 import { ProfilePanel } from '../accounts/ProfilePanel';
 import { WorkspaceHome } from '../workspace/WorkspaceHome';
 import { LaunchScreen } from '../workspace/LaunchScreen';
-import { CampusHero } from '../workspace/CampusHero';
+import { AuthLayout } from '../accounts/AuthLayout';
 import { FeedbackLine } from '../workspace/FeedbackLine';
 import { WorkspaceWeb } from '../workspace/WorkspaceWeb';
 import { Role, roleLabel } from '../accounts/Roles';
@@ -26,11 +26,6 @@ import { AccountView, AuthResult, changePassword, signIn, signOut } from '../net
 
 const STARTUP_MS: number = 2000;
 const FULL_WIDTH: string = '100%';
-const AUTH_CARD_WIDTH: number = 432;
-const LOGIN_PHOTO_HEIGHT: number = 152;
-const BRAND_MARK_WIDTH: number = 4;
-const BRAND_MARK_HEIGHT: number = 20;
-const BRAND_GAP: number = 16;
 const CONTENT_MAX_WIDTH: number = 1050;
 const PANEL_PADDING: number = 26;
 const PANEL_RADIUS: number = 16;
@@ -216,45 +211,45 @@ struct Index {
     return false;
   }
 
-  @Builder
-  AuthBrand() {
-    Row({ space: FORM_SPACING }) {
-      Blank()
-        .width(BRAND_MARK_WIDTH).height(BRAND_MARK_HEIGHT)
-        .backgroundColor($r('app.color.account_blue')).borderRadius(BRAND_MARK_WIDTH)
-      Text($r('app.string.EntryAbility_label')).fontSize(23).fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.account_navy'))
-    }
+  @Styles
+  LoginInputStyle() {
     .width(FULL_WIDTH)
-    .margin({ bottom: BRAND_GAP })
+    .height(FIELD_HEIGHT)
+    .backgroundColor('#F7FAFD')
+    .border({ width: 1, color: '#C6D7E8' })
+    .borderRadius(11)
   }
 
   @Builder
   LoginFields() {
-    Column({ space: FORM_SPACING }) {
-      Text($r('app.string.account_login')).fontSize(26).fontWeight(FontWeight.Bold)
-        .margin({ bottom: FORM_SPACING })
-      Text($r('app.string.login_name')).fontSize(14)
-      TextInput({ text: this.loginName, placeholder: $r('app.string.login_placeholder') })
-        .height(FIELD_HEIGHT).enabled(!this.busy).onChange((value: string) => { this.loginName = value; })
-      Row() {
-        Text($r('app.string.account_password')).fontSize(14)
-        Blank()
-        Button($r('app.string.password_help'), { type: ButtonType.Normal })
-          .height(FIELD_HEIGHT).backgroundColor(Color.Transparent).fontColor($r('app.color.account_blue'))
-          .onClick(() => { this.help = !this.help; })
-      }
-      .width(FULL_WIDTH)
-      TextInput({ text: this.password })
-        .height(FIELD_HEIGHT).type(InputType.Password).enabled(!this.busy)
-        .enterKeyType(EnterKeyType.Go).onSubmit(() => { this.login(); })
-        .onChange((value: string) => { this.password = value; })
+    Column({ space: 16 }) {
+      Text($r('app.string.account_login')).fontSize(29).fontWeight(FontWeight.Bold)
+        .margin({ bottom: 2 })
+      Column({ space: 7 }) {
+        Text($r('app.string.login_name')).fontSize(14).fontWeight(FontWeight.Medium)
+        TextInput({ text: this.loginName, placeholder: $r('app.string.login_placeholder') })
+          .LoginInputStyle().fontColor($r('app.color.account_ink')).enabled(!this.busy)
+          .onChange((value: string) => { this.loginName = value; })
+      }.width(FULL_WIDTH).alignItems(HorizontalAlign.Start)
+      Column() {
+        Row() {
+          Text($r('app.string.account_password')).fontSize(14).fontWeight(FontWeight.Medium)
+          Blank()
+          Button($r('app.string.password_help'), { type: ButtonType.Normal })
+            .height(44).padding({ left: 10, right: 6 }).backgroundColor(Color.Transparent)
+            .fontColor($r('app.color.account_blue')).fontSize(14)
+            .onClick(() => { this.help = !this.help; })
+        }.width(FULL_WIDTH)
+        TextInput({ text: this.password })
+          .LoginInputStyle().fontColor($r('app.color.account_ink')).type(InputType.Password).enabled(!this.busy)
+          .enterKeyType(EnterKeyType.Go).onSubmit(() => { this.login(); })
+          .onChange((value: string) => { this.password = value; })
+      }.width(FULL_WIDTH)
       if (this.help) {
         Text($r('app.string.password_help_detail')).fontSize(14).fontColor($r('app.color.account_muted'))
       }
-      Button(this.busy ? $r('app.string.login_loading') : $r('app.string.account_login'))
-        .width(FULL_WIDTH).height(FIELD_HEIGHT).enabled(!this.busy)
-        .margin({ top: FORM_SPACING })
+      Button(this.busy ? $r('app.string.login_loading') : $r('app.string.account_login'), { type: ButtonType.Normal })
+        .width(FULL_WIDTH).height(FIELD_HEIGHT).borderRadius(11).enabled(!this.busy)
         .backgroundColor($r('app.color.account_blue')).onClick(() => { this.login(); })
     }
     .width(FULL_WIDTH)
@@ -325,22 +320,11 @@ struct Index {
   @Builder
   AccountPanel() {
     Column({ space: FORM_SPACING }) {
-      if (this.screen === AccountStep.Login) {
-        CampusHero({
-          photo: $r('app.media.campus_entrance'), title: $r('app.string.EntryAbility_label'),
-          subtitle: $r('app.string.experiment_management_tagline'), tileHeight: LOGIN_PHOTO_HEIGHT
-        })
-        this.LoginFields()
-      } else {
-        this.AuthBrand()
-        if (this.screen === AccountStep.Password) this.PasswordFields()
-        else this.RoleChoices()
-      }
+      if (this.screen === AccountStep.Login) this.LoginFields()
+      else if (this.screen === AccountStep.Password) this.PasswordFields()
+      else this.RoleChoices()
       this.ErrorLine()
-    }
-    .justifyContent(FlexAlign.Center)
-    .width(FULL_WIDTH)
-    .padding(PANEL_PADDING)
+    }.width(FULL_WIDTH)
   }
 
   @Builder
@@ -481,28 +465,22 @@ struct Index {
 
   @Builder
   MainScreen() {
-      Scroll(this.pageScroller) {
-        Column() {
-          if (this.screen === AccountStep.Workspace) {
-            this.WorkspacePanel()
-          } else {
-            this.AccountPanel()
-          }
-        }
-        .width(FULL_WIDTH)
-        .constraintSize({ maxWidth: this.screen === AccountStep.Workspace ? CONTENT_MAX_WIDTH : AUTH_CARD_WIDTH })
-        .backgroundColor($r('app.color.account_paper'))
-        .foregroundColor($r('app.color.account_ink'))
-        .borderRadius(PANEL_RADIUS)
-        .clip(true)
+    Scroll(this.pageScroller) {
+      Column() {
+        this.WorkspacePanel()
       }
       .width(FULL_WIDTH)
-      .layoutWeight(1)
-      .padding(FORM_SPACING)
-      .align(this.screen === AccountStep.Workspace ? Alignment.Top : Alignment.Center)
-      if (this.screen === AccountStep.Workspace) {
-        this.WorkspaceNavigation()
-      }
+      .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
+      .backgroundColor($r('app.color.account_paper'))
+      .foregroundColor($r('app.color.account_ink'))
+      .borderRadius(PANEL_RADIUS)
+      .clip(true)
+    }
+    .width(FULL_WIDTH)
+    .layoutWeight(1)
+    .padding(FORM_SPACING)
+    .align(Alignment.Top)
+    this.WorkspaceNavigation()
   }
 
   build() {
@@ -514,8 +492,10 @@ struct Index {
       } else if (this.screen === AccountStep.Workspace && this.workspace === WorkspacePage.Home) {
         if (this.role === Role.Admin) this.AdminDashboard()
         else this.TeachingDashboard()
-      } else {
+      } else if (this.screen === AccountStep.Workspace) {
         this.MainScreen()
+      } else {
+        AuthLayout({ content: () => { this.AccountPanel(); } })
       }
     }.width(FULL_WIDTH).height(FULL_WIDTH).backgroundColor($r('app.color.account_canvas'))
   }
