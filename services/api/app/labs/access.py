@@ -108,7 +108,14 @@ def writable_task(task: Task, course: Course, member: CourseMember) -> None:
         fail("PARTICIPATION_CLOSED")
 
 
-def writable_report(task: Task, course: Course, member: CourseMember, assignment: Participation) -> None:
+def find_report(db, task_id, student_id):
+    return db.scalar(select(Report).where(Report.task_id == task_id, Report.student_id == student_id))
+
+
+def writable_report(task: Task, course: Course, member: CourseMember, assignment: Participation,
+                    report: Report | None) -> None:
     writable_task(task, course, member)
     if assignment.exempt:
         fail("PARTICIPATION_CLOSED")
+    if report is not None and report.state not in ("draft", "submitted", "returned"):
+        fail("REPORT_LOCKED")

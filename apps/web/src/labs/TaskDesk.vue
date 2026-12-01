@@ -121,7 +121,7 @@ onMounted(() => run(refresh))
         <div class="lab-context__main">
           <p class="lab-meta">{{ task.course_name }}</p>
           <h1>{{ task.title }}</h1>
-          <p class="lab-meta">报告截止 {{ at(task.report?.return_due || task.effective_due) }}</p>
+          <p class="lab-meta">报告截止 {{ at(task.effective_due) }}</p>
           <div class="lab-context__tags">
             <span class="lab-state">{{ stateLabels[task.status] }}</span>
             <span v-if="task.exempt" class="lab-state">免交报告</span>

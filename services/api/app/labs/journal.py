@@ -2,15 +2,18 @@ from io import BytesIO
 from pathlib import PurePath
 
 from PIL import Image, UnidentifiedImageError
+from pypdf import PdfReader
+from pypdf.errors import PyPdfError
 from sqlalchemy import select
 from sqlalchemy.orm import defer
 
-from .access import active_course, fail, student_task, task_scope, timestamp, utc_now, writable_report, writable_task
+from .access import active_course, fail, find_report, student_task, task_scope, timestamp, utc_now, writable_report, writable_task
 from .models import Journal, Material, Report, ReportVersion, StudentRequest
 
 
 IMAGE_TYPES = {"JPEG": "image/jpeg", "PNG": "image/png", "WEBP": "image/webp"}
-TASK_FILE_TYPES = {"application/pdf": b"%PDF-"}
+PDF_TYPE = "application/pdf"
+PDF_SIGNATURE = b"%PDF-"
 
 
 def journal_data(row):
@@ -53,9 +56,21 @@ def save_journal(db, actor, task_id, body):
     return journal_data(row)
 
 
+def validate_pdf(data):
+    try:
+        with PdfReader(BytesIO(data), strict=True) as document:
+            if document.is_encrypted:
+                fail("PDF_ENCRYPTED", 422)
+            if not document.pages:
+                fail("PDF_INVALID", 422)
+    except (PyPdfError, OSError, ValueError, TypeError, KeyError, IndexError, RecursionError):
+        fail("PDF_INVALID", 422)
+
+
 def material_type(data, allow_pdf):
-    if allow_pdf and data.startswith(TASK_FILE_TYPES["application/pdf"]):
-        return "application/pdf"
+    if allow_pdf and data.startswith(PDF_SIGNATURE):
+        validate_pdf(data)
+        return PDF_TYPE
     try:
         with Image.open(BytesIO(data)) as image:
             mime = IMAGE_TYPES.get(image.format)
@@ -76,14 +91,15 @@ def upload_material(db, actor, task_id, filename, data, kind):
     else:
         task, course, member, assignment = student_task(db, actor, task_id, lock=True)
         if kind == "report":
-            writable_report(task, course, member, assignment)
+            report = find_report(db, task.id, actor.id)
+            writable_report(task, course, member, assignment, report)
         else:
             writable_task(task, course, member)
     name = PurePath(filename.replace("\\", "/")).name
     if not name or len(name) > 200 or any(ord(character) < 32 for character in name):
         fail("INVALID_INPUT", 422)
     mime = material_type(data, allow_pdf=kind != "journal")
-    if kind == "report" and (mime != "application/pdf" or PurePath(name).suffix.casefold() != ".pdf"):
+    if kind == "report" and (mime != PDF_TYPE or PurePath(name).suffix.casefold() != ".pdf"):
         fail("FILE_TYPE", 422)
     row = Material(task_id=task.id, author_id=actor.id, kind=kind, name=name, mime=mime, content=data,
                    created_at=utc_now())

@@ -12,6 +12,7 @@ from uuid import uuid4
 
 from openpyxl import Workbook
 from PIL import Image
+from pypdf import PdfWriter
 from reportlab.pdfgen import canvas
 from sqlalchemy import delete, select
 from sqlalchemy.orm import Session
@@ -222,6 +223,15 @@ class Check:
         assert not saved["added"] and saved["extension_at"] is None
         assert call(root, student2)["effective_due"] == call(root, student)["effective_due"]
 
+        for index, participant in enumerate((student_id, student2_id), start=1):
+            call(root + "/meetings", teacher, "POST", {
+                "label": f"分组课次 {index}", "place": f"实验室 {index}", "students": [participant],
+                "starts_at": stamp(hours=index), "opens_at": stamp(minutes=1), "closes_at": stamp(hours=4),
+            })
+        for actor, place in ((teacher, "实验室 1"), (student, "实验室 1"), (student2, "实验室 2")):
+            course_task = next(item for item in call(base, actor)["tasks"] if item["id"] == task["id"])
+            assert course_task["next_meeting"]["place"] == place
+
         bank = LAB + "/quiz-bank"
         headers = next(csv.reader(StringIO(call(bank + "/template.csv", teacher, raw=True).decode("utf-8-sig"))))
         def question_row(prompt, answer, points):
@@ -236,6 +246,16 @@ class Check:
         bad = call(csv_path, teacher, "POST", csv_file([*questions, question_row("错误行", "H", 1)]), code=422)
         assert bad["detail"]["rows"][0]["row"] == 4
         call(csv_path, student, "POST", csv_file(questions), code=403)
+        quiz_xlsx = bank + "/import?name=quiz.xlsx"
+        wide = [*questions, [*questions[1], *([None] * 8), "多余内容"]]
+        for path, data in ((csv_path, csv_file(wide)), (quiz_xlsx, spreadsheet(wide))):
+            issue = call(path, teacher, "POST", data, code=422)["detail"]["rows"][0]
+            assert issue["row"] == 4 and f"第 {len(wide[-1])} 列" in issue["problems"][0]
+        blank_columns = [headers, [*questions[1], None, None]]
+        assert len(call(quiz_xlsx, teacher, "POST", spreadsheet(blank_columns))["questions"]) == 1
+        extra_header = spreadsheet([[*headers, "多余列名"], questions[1]])
+        issue = call(quiz_xlsx, teacher, "POST", extra_header, code=422)["detail"]
+        assert issue["code"] == "IMPORT_HEADERS" and issue["column"] == len(headers) + 1
 
         report = root + "/report"
         file_path = root + "/materials?name=original.pdf&kind=report"
@@ -245,6 +265,16 @@ class Check:
         writer.drawString(64, 720, "Optics lab report from the student")
         writer.save()
         pdf = document.getvalue()
+        assert call(file_path, student, "POST", pdf[:60], code=422)["detail"]["code"] == "PDF_INVALID"
+        alternate = PdfWriter()
+        alternate.add_blank_page(width=200, height=200)
+        alternate_pdf = BytesIO()
+        alternate.write(alternate_pdf)
+        assert call(file_path, student, "POST", alternate_pdf.getvalue())["mime"] == "application/pdf"
+        alternate.encrypt("test-password")
+        protected = BytesIO()
+        alternate.write(protected)
+        assert call(file_path, student, "POST", protected.getvalue(), code=422)["detail"]["code"] == "PDF_ENCRYPTED"
         material = call(file_path, student, "POST", pdf)
         attachment = LAB + f"/materials/{material['id']}"
         call(attachment, teacher, code=403)
@@ -265,9 +295,24 @@ class Check:
         version = LAB + f"/versions/{receipt['id']}"
         assert call(version, teacher)["snapshot"]["pdf"]["name"] == "original.pdf"
         assert call(version + "/report.pdf", teacher, raw=True) == pdf
+        course_task = next(item for item in call(base, teacher)["tasks"] if item["id"] == task["id"])
+        assert course_task["pending"] == 1 and course_task["owed"] == 1
         call(version + "/report.pdf", student2, code=403)
         assert call(attachment, student, "DELETE", code=409)["detail"]["code"] == "PDF_IN_VERSION"
-        print("Targeted assignment, standalone deadlines, CSV/XLSX quiz import and original PDF reporting passed.")
+
+        # Legacy drafts may refer to a file saved before structural PDF validation was introduced.
+        with Session(engine()) as db, db.begin():
+            legacy = models.Material(task_id=task["id"], author_id=student_id, name="legacy.pdf",
+                                     mime="application/pdf", kind="report", content=pdf[:60],
+                                     created_at=datetime.now(timezone.utc).replace(tzinfo=None))
+            db.add(legacy)
+            db.flush()
+            legacy_id = legacy.id
+        call(report, student, "PUT", {"revision": draft["revision"], "mode": "pdf", "pdf_id": legacy_id, "sections": {}})
+        rejection = call(report + "/preview", student, code=422)
+        assert rejection["detail"]["code"] == "PDF_INVALID"
+        assert call(version + "/report.pdf", teacher, raw=True) == pdf
+        print("Targeted assignment, grouped scheduling, CSV/XLSX columns and PDF validation passed.")
 
     def session_actions(self, teacher, student, student2, outsider, student2_id, course_id, task_id):
         root = LAB + f"/tasks/{task_id}"
@@ -370,6 +415,10 @@ class Check:
         version = LAB + f"/versions/{v2['id']}"
         call(LAB + f"/versions/{v1['id']}/review", teacher, "POST", code=409)
         call(version + "/review", teacher, "POST")
+        locked = call(root + "/report", student, "PUT", {
+            "revision": 2, "sections": {"result": "批阅中不可保存"},
+        }, code=409)
+        assert locked["detail"]["code"] == "REPORT_LOCKED"
         stale = call(root + "/report/preview", student)
         call(root + "/report/submit", student, "POST", {"draft_revision": stale["draft_revision"],
               "journal_revision": stale["journal_revision"], "request_key": str(uuid4())}, code=409)
@@ -377,6 +426,14 @@ class Check:
         call(version + "/review", teacher, "PUT", review)
         assert call(version, student)["review"] is None
         call(version + "/return", teacher, "POST", {"note": "补充误差分析", "due_at": stamp(days=1)})
+        task_detail = call(root, student)
+        due = task_detail["report"]["return_due"]
+        task_row = next(item for item in call(LAB + f"/courses/{course_id}", student)["tasks"] if item["id"] == task_id)
+        action = next(item for item in call(LAB + "/dashboard/student", student)["actions"] if item["task_id"] == task_id)
+        assert task_detail["effective_due"] == task_row["effective_due"] == action["at"] == due
+        assert due != task_row["due_at"]
+        teacher_task = next(item for item in call(LAB + f"/courses/{course_id}", teacher)["tasks"] if item["id"] == task_id)
+        assert teacher_task["pending"] == 0 and teacher_task["returned"] == 1 and teacher_task["return_overdue"] == 0
         _, v3 = submit("多次测量降低了偶然误差。", 2)
         current = LAB + f"/versions/{v3['id']}"
         call(current + "/review", teacher, "POST")
@@ -385,6 +442,12 @@ class Check:
         publish = {**review, "publish": True, "request_key": str(uuid4())}
         grade = call(current + "/review", teacher, "PUT", publish)
         assert grade["score"] == 0 and call(current, student)["review"]["score"] == 0
+        locked = call(root + "/report", student, "PUT", {
+            "revision": 3, "sections": {"result": "成绩公布后不可保存"},
+        }, code=409)
+        assert locked["detail"]["code"] == "REPORT_LOCKED"
+        locked_pdf = call(root + "/materials?name=locked.pdf&kind=report", student, "POST", b"PDF", code=409)
+        assert locked_pdf["detail"]["code"] == "REPORT_LOCKED"
         progress = call(root + "/progress", teacher)
         assert progress["grade_samples"] == 1 and progress["average"] == 0
         assert len(call(root + "/progress", student2)["rows"]) == 1

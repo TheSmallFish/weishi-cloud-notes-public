@@ -1,10 +1,12 @@
 import csv
 import hashlib
 import json
+from contextlib import closing
 from io import BytesIO, StringIO
 from pathlib import PurePath
 from re import split
 from uuid import uuid4
+from xml.etree.ElementTree import ParseError
 from zipfile import BadZipFile, ZipFile
 
 from openpyxl import load_workbook
@@ -78,46 +80,63 @@ def parse_excel(data):
             fail("INVALID_SPREADSHEET", 422)
         sheet = workbook.worksheets[0]
         sheet.reset_dimensions()
-        return [list(row) for row in sheet.iter_rows(min_row=1, max_row=IMPORT_ROWS + 2, min_col=1, max_col=12, values_only=True)]
+        yield from sheet.iter_rows(max_row=IMPORT_ROWS + 2, values_only=True)
     finally:
         workbook.close()
 
 
-def table_rows(filename, data, headers, *, limit=IMPORT_ROWS):
-    suffix = PurePath(filename).suffix.casefold()
-    try:
-        if suffix == ".csv":
-            reader = csv.reader(StringIO(data.decode("utf-8-sig")), strict=True)
-            grid = []
-            for row in reader:
-                grid.append(row)
-                if len(grid) > limit + 1:
-                    fail("IMPORT_LIMIT", 422, limit=limit)
-        elif suffix == ".xlsx":
-            grid = parse_excel(data)
-        else:
-            fail("FILE_TYPE", 422)
-    except (InvalidFileException, BadZipFile, UnicodeError, ValueError, TypeError, KeyError, OSError, csv.Error):
-        fail("INVALID_SPREADSHEET", 422)
-    if not grid:
-        fail("FILE_EMPTY", 422)
-    header = [scalar_text(value) for value in grid[0]]
+def table_grid(suffix, data):
+    if suffix == ".csv":
+        yield from csv.reader(StringIO(data.decode("utf-8-sig")), strict=True)
+    elif suffix == ".xlsx":
+        yield from parse_excel(data)
+    else:
+        fail("FILE_TYPE", 422)
+
+
+def match_table_header(row, headers):
+    header = [scalar_text(value) for value in row]
     while header and not header[-1]:
         header.pop()
-    matched = next((mapping for mapping in headers if set(header) == set(mapping)), None)
-    if len(set(header)) != len(header) or matched is None:
-        fail("IMPORT_HEADERS", 422, expected=list(headers[0]))
-    header = [matched[label] for label in header]
+    labels = set(header)
+    matched = next((mapping for mapping in headers if labels == set(mapping)), None)
+    if len(labels) != len(header) or matched is None:
+        fields = {label for mapping in headers for label in mapping}
+        unexpected = next((index for index, label in enumerate(header, 1) if label not in fields), None)
+        fail("IMPORT_HEADERS", 422, expected=list(headers[0]), column=unexpected)
+    return matched, [matched[label] for label in header]
+
+
+def table_rows(filename, data, headers, *, limit=IMPORT_ROWS):
+    suffix = PurePath(filename).suffix.casefold()
     rows = []
-    for number, values in enumerate(grid[1:], start=2):
-        normalized = [scalar_text(value) for value in values]
-        if not any(normalized):
-            continue
-        if number > limit + 1:
-            fail("IMPORT_LIMIT", 422, limit=limit)
-        errors = [("表头", "超出表头的列存在数据")] if any(normalized[len(header):]) else []
-        rows.append({"row": number, "values": {field: normalized[index] if index < len(normalized) else ""
-                     for index, field in enumerate(header)}, "errors": errors})
+    try:
+        with closing(table_grid(suffix, data)) as grid:
+            first = next(grid, None)
+            if first is None:
+                fail("FILE_EMPTY", 422)
+            matched, header = match_table_header(first, headers)
+            width = len(header)
+            for number, values in enumerate(grid, start=2):
+                if suffix == ".csv" and number > limit + 1:
+                    fail("IMPORT_LIMIT", 422, limit=limit)
+                normalized = [scalar_text(value) for value in values]
+                if not any(normalized):
+                    continue
+                if number > limit + 1:
+                    fail("IMPORT_LIMIT", 422, limit=limit)
+                extra = next((column for column, value in enumerate(normalized[width:], width + 1) if value), None)
+                errors = [("表头", f"第 {extra} 列超出表头范围")] if extra is not None else []
+                rows.append({
+                    "row": number,
+                    "values": {
+                        field: normalized[index] if index < len(normalized) else ""
+                        for index, field in enumerate(header)
+                    },
+                    "errors": errors,
+                })
+    except (InvalidFileException, BadZipFile, ParseError, UnicodeError, ValueError, TypeError, KeyError, OSError, csv.Error):
+        fail("INVALID_SPREADSHEET", 422)
     if not rows:
         fail("FILE_EMPTY", 422)
     return rows, matched is headers[0]

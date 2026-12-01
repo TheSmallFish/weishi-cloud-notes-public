@@ -14,11 +14,11 @@ from sqlalchemy import select
 
 from ..accounts.models import Account
 from ..courses.models import CourseMember
-from .access import utc_now, fail, student_task, task_scope, timestamp
+from .access import fail, find_report, student_task, task_scope, timestamp, utc_now
 from .journal import journal_data, materials_for
 from .models import Checkin, ClassMeeting, Journal, Material, Participation, Quiz, QuizAttempt, Report, ReportVersion, Review, TeachingEvent
 from .planning import task_view
-from .reports import find_report, receipt, report_view, version_scope
+from .reports import receipt, report_view, version_scope
 from .sessions import attendance_status, meetings_for, quiz_view
 
 
@@ -48,8 +48,9 @@ def task_detail(db, actor, task_id):
     if not teacher:
         events = events.where(TeachingEvent.public.is_(True))
     quiz = db.get(Quiz, task.id)
+    report = None if teacher else find_report(db, task.id, actor.id)
     result = {
-        **task_view(task, assignment), "course_name": course.name, "archived": course.archived_at is not None,
+        **task_view(task, assignment, report), "course_name": course.name, "archived": course.archived_at is not None,
         "teacher": teacher, "active": teacher or member.left_at is None,
         "resources": materials_for(db, task.id, "task"),
         "meetings": meetings_for(db, task, actor, teacher),
@@ -68,7 +69,6 @@ def task_detail(db, actor, task_id):
         }
         result["participants"] = list(result["participant_settings"])
     else:
-        report = find_report(db, task.id, actor.id)
         result["journal"] = journal_data(db.get(Journal, (task.id, actor.id)))
         result["images"] = materials_for(db, task.id, "journal", actor.id)
         result["report_files"] = materials_for(db, task.id, "report", actor.id)

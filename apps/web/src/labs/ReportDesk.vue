@@ -1,6 +1,6 @@
 <script setup>
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
-import { computed, ref, watch } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import ReportContent from './ReportContent.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import { at, lab, labPath, operationKey, stateLabels, upload } from './labApi.js'
@@ -17,9 +17,10 @@ const prefix = '/tasks/' + props.task.id
 const pdfName = id => files.value.find(file => file.id === id)?.name ?? '未选择 PDF'
 const conflict = ref(null)
 const preview = ref(null)
+const previewHeading = ref(null)
 const submitKey = ref('')
-const writable = computed(() => props.task.active && !props.task.archived && !props.task.exempt && props.task.status === 'published')
-const submittable = computed(() => writable.value && ['draft', 'submitted', 'returned'].includes(props.task.report.state))
+const writable = computed(() => props.task.active && !props.task.archived && !props.task.exempt &&
+  props.task.status === 'published' && ['draft', 'submitted', 'returned'].includes(props.task.report.state))
 let changed = false
 try {
   const cached = localStorage.getItem(key)
@@ -94,6 +95,13 @@ function showPreview() {
     if (changed || draft.value.revision === 0) await save()
     preview.value = await lab('/tasks/' + props.task.id + '/report/preview')
     submitKey.value = operationKey()
+    await nextTick()
+    const heading = previewHeading.value
+    if (heading) {
+      heading.focus({ preventScroll: true })
+      const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      heading.scrollIntoView({ block: 'start', behavior: reducedMotion ? 'auto' : 'smooth' })
+    }
   })
 }
 function submit() {
@@ -131,7 +139,7 @@ function submit() {
         版本 {{ item.number }} · {{ at(item.submitted_at) }}
       </button>
     </div>
-    <form v-if="writable && task.report.state !== 'graded'" class="lab-form" @submit.prevent="run(save, '报告草稿已保存。')">
+    <form v-if="writable" class="lab-form" @submit.prevent="run(save, '报告草稿已保存。')">
       <fieldset>
         <legend>报告正文形式</legend>
         <div class="lab-chips">
@@ -172,11 +180,11 @@ function submit() {
         <ConfirmAction v-if="task.report.state === 'draft' && (draft.mode === 'pdf' || Object.values(draft.sections).some(Boolean) || draft.file_ids.length || !draft.include_record)"
           label="清空报告草稿" confirm-label="确认清空" message="清空报告正文与附件选择。现场读数和已上传文件仍可使用。"
           :busy="busy || !!conflict" @confirm="removeDraft" />
-        <button v-if="submittable" type="button" class="primary lab-inline" :disabled="busy || !!conflict" @click="showPreview">预览报告</button>
+        <button type="button" class="primary lab-inline" :disabled="busy || !!conflict" @click="showPreview">预览报告</button>
       </div>
     </form>
     <section v-if="preview" class="lab-space">
-      <h3>提交预览</h3>
+      <h3 ref="previewHeading" tabindex="-1" class="lab-preview-heading">提交预览</h3>
       <p v-if="preview.missing.length" class="error">请补齐 {{ preview.missing.join('、') }}</p>
       <ReportContent :snapshot="preview.snapshot" :charts="false" />
       <button v-if="!preview.missing.length" class="primary lab-inline" :disabled="busy" @click="submit">确认正式提交</button>

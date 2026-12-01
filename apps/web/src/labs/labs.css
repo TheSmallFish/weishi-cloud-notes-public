@@ -39,6 +39,7 @@
 .lab-files figure { max-width: 140px; margin: 0; overflow-wrap: anywhere; }
 .lab-files img { width: 140px; height: 93px; object-fit: cover; border-radius: 7px; border: 1px solid var(--line); }
 .lab-upload input { margin-top: 6px; }
+.lab-preview-heading { scroll-margin-top: 12px; }
 .lab-link { color: var(--accent); }
 .lab-status { padding: 7px 10px; border-radius: 7px; background: var(--sky); font-size: 14px; }
 .lab-two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }

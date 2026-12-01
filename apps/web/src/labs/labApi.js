@@ -67,10 +67,14 @@ const errors = {
   IMPORT_INVALID: '请修正所有错误后重新预检。', IMPORT_LIMIT: '文件超过当前导入行数上限。',
   INVALID_SPREADSHEET: '请上传可读取的 UTF-8 CSV 或 XLSX。', FILE_EMPTY: '文件为空。',
   FILE_TOO_LARGE: '文件超过当前上传上限。', FILE_TYPE: '文件格式不符合当前入口要求。',
+  PDF_INVALID: 'PDF 无法读取或没有页面，请重新导出并上传。',
+  PDF_ENCRYPTED: '此 PDF 受密码保护，请导出无需密码的 PDF 后重新上传。',
   NOT_FOUND: '找不到相关记录。', REQUEST_FAILED: '操作暂未完成，请重试。',
 }
 export function explain(error) {
   const prefix = errors[error?.code] ?? errors.REQUEST_FAILED
   const details = error?.detail?.missing ?? error?.detail?.expected
-  return details?.length ? prefix + ' ' + details.join('、') : prefix
+  const column = error?.code === 'IMPORT_HEADERS' && error?.detail?.column
+  const location = column ? '请检查第 1 行第 ' + column + ' 列。' : ''
+  return [prefix, location, details?.join('、')].filter(Boolean).join(' ')
 }

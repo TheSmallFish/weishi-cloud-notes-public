@@ -1,5 +1,6 @@
 
-from sqlalchemy import delete, select
+from sqlalchemy import and_, delete, select
+from sqlalchemy.orm import defer
 
 from ..accounts.models import Account, Role
 from ..courses.models import Course, CourseMember
@@ -46,48 +47,84 @@ def delete_template(db, actor, template_id):
     db.delete(template)
 
 
-def task_view(task, assignment=None):
+def task_view(task, assignment=None, report=None):
     return {
         "id": task.id, "course_id": task.course_id, "title": task.title, "detail": task.detail,
         "status": task.status, "definition": task.definition, "students": task.selected_students,
         "due_at": timestamp(task.due_at),
-        "effective_due": timestamp(effective_deadline(task, assignment)),
+        "effective_due": timestamp(effective_deadline(task, assignment, report)),
         "exempt": assignment.exempt if assignment else False,
     }
 
 
+def teacher_task_counts(db, course_id, tasks, now):
+    counts = {task.id: {"pending": 0, "returned": 0, "return_overdue": 0, "owed": 0} for task in tasks}
+    if not counts:
+        return counts
+
+    reports = db.execute(select(Report.task_id, Report.student_id, Report.state, Report.return_due).where(
+        Report.task_id.in_(counts), Report.state != "draft",
+    ))
+    submitted = set()
+    for task_id, student_id, state, return_due in reports:
+        submitted.add((task_id, student_id))
+        stats = counts[task_id]
+        if state in ("submitted", "reviewing"):
+            stats["pending"] += 1
+        if state == "returned":
+            stats["returned"] += 1
+            if return_due is not None and now >= return_due:
+                stats["return_overdue"] += 1
+
+    published = [task.id for task in tasks if task.status == "published"]
+    active_ids = active_students(db, course_id) if published else []
+    if active_ids:
+        required = db.execute(select(Participation.task_id, Participation.student_id).where(
+            Participation.task_id.in_(published), Participation.student_id.in_(active_ids),
+            Participation.exempt.is_(False),
+        ))
+        for task_id, student_id in required:
+            if (task_id, student_id) not in submitted:
+                counts[task_id]["owed"] += 1
+    return counts
+
+
+def course_tasks(db, actor, course_id, teacher, now):
+    if teacher:
+        tasks = db.scalars(select(Task).where(Task.course_id == course_id).order_by(Task.id.desc())).all()
+        counts = teacher_task_counts(db, course_id, tasks, now)
+        rows = [{**task_view(task), **counts[task.id]} for task in tasks]
+    else:
+        enrolled = db.execute(
+            select(Task, Participation, Report).join(Participation, and_(
+                Participation.task_id == Task.id, Participation.student_id == actor.id,
+            )).outerjoin(Report, and_(Report.task_id == Task.id, Report.student_id == actor.id))
+            .options(defer(Report.draft))
+            .where(Task.course_id == course_id, Task.status != "draft").order_by(Task.id.desc())
+        )
+        rows = [
+            {**task_view(task, assignment, report), "report_state": report.state if report else "draft"}
+            for task, assignment, report in enrolled
+        ]
+    if not rows:
+        return rows
+
+    by_task = {row["id"]: row for row in rows}
+    meetings = db.execute(
+        select(ClassMeeting.task_id, ClassMeeting.starts_at, ClassMeeting.place, ClassMeeting.students)
+        .where(ClassMeeting.task_id.in_(by_task), ClassMeeting.starts_at >= now)
+        .order_by(ClassMeeting.starts_at, ClassMeeting.id)
+    )
+    for task_id, starts_at, place, students in meetings:
+        row = by_task[task_id]
+        if "next_meeting" not in row and (teacher or students is None or actor.id in students):
+            row["next_meeting"] = {"starts_at": timestamp(starts_at), "place": place}
+    return rows
+
+
 def course_overview(db, actor, course_id, q=""):
     course, teacher, member = course_scope(db, actor, course_id)
-    query = select(Task).where(Task.course_id == course_id).order_by(Task.id.desc())
-    if not teacher:
-        query = query.join(Participation, Participation.task_id == Task.id).where(
-            Participation.student_id == actor.id, Task.status != "draft",
-        )
-    tasks = []
-    active_ids = set(active_students(db, course_id)) if teacher else set()
-    for task in db.scalars(query):
-        assignment = db.get(Participation, (task.id, actor.id)) if not teacher else None
-        row = task_view(task, assignment)
-        if teacher:
-            reports = list(db.scalars(select(Report).where(Report.task_id == task.id)))
-            row["pending"] = sum(report.state in ("submitted", "reviewing") for report in reports)
-            returned = [report for report in reports if report.state == "returned"]
-            row["returned"] = len(returned)
-            row["return_overdue"] = sum(report.return_due is not None and utc_now() >= report.return_due for report in returned)
-            submitted = {report.student_id for report in reports if report.state != "draft"}
-            required = set(db.scalars(select(Participation.student_id).where(
-                Participation.task_id == task.id, Participation.exempt.is_(False),
-            )))
-            row["owed"] = len((active_ids & required) - submitted) if task.status == "published" else 0
-        else:
-            report = db.scalar(select(Report).where(Report.task_id == task.id, Report.student_id == actor.id))
-            row["report_state"] = report.state if report else "draft"
-        latest = db.scalar(select(ClassMeeting).where(
-            ClassMeeting.task_id == task.id, ClassMeeting.starts_at >= utc_now(),
-        ).order_by(ClassMeeting.starts_at).limit(1))
-        if latest is not None and (teacher or latest.students is None or actor.id in latest.students):
-            row["next_meeting"] = {"starts_at": timestamp(latest.starts_at), "place": latest.place}
-        tasks.append(row)
+    tasks = course_tasks(db, actor, course.id, teacher, utc_now())
     delete_blockers = course_delete_blockers(db, course) if teacher else []
     member_rows = []
     if teacher:

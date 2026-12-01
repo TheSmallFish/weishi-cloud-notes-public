@@ -1,14 +1,10 @@
 from sqlalchemy import select
 
 from ..accounts.models import Account, Role
-from .access import active_course, effective_deadline, fail, has_role, require_role, student_task, task_scope, timestamp, utc, utc_now, writable_report
+from .access import active_course, effective_deadline, fail, find_report, has_role, require_role, student_task, task_scope, timestamp, utc, utc_now, writable_report
 from .events import event, notify
-from .journal import journal_data, material_view
+from .journal import journal_data, material_view, validate_pdf
 from .models import Discussion, FeedbackSnippet, Journal, Material, Report, ReportVersion, Review, TeachingEvent
-
-
-def find_report(db, task_id, student_id):
-    return db.scalar(select(Report).where(Report.task_id == task_id, Report.student_id == student_id))
 
 
 def empty_draft():
@@ -26,8 +22,8 @@ def report_view(report):
 
 def save_report(db, actor, task_id, body):
     task, course, member, assignment = student_task(db, actor, task_id, lock=True)
-    writable_report(task, course, member, assignment)
     report = find_report(db, task.id, actor.id)
+    writable_report(task, course, member, assignment, report)
     if body.revision != (report.draft_revision if report else 0):
         fail("REPORT_CONFLICT", 409, server=report_view(report))
     if not set(body.sections) <= {section["key"] for section in task.definition["sections"]}:
@@ -58,8 +54,8 @@ def save_report(db, actor, task_id, body):
 
 def clear_report_draft(db, actor, task_id, revision):
     task, course, member, assignment = student_task(db, actor, task_id, lock=True)
-    writable_report(task, course, member, assignment)
     report = find_report(db, task.id, actor.id)
+    writable_report(task, course, member, assignment, report)
     if report is not None and report.state != "draft":
         fail("REPORT_LOCKED")
     current = report_view(report)
@@ -75,6 +71,8 @@ def make_snapshot(db, actor, task, report, journal):
     source = report_view(report)
     pdf = db.get(Material, source["pdf_id"]) if source["pdf_id"] else None
     if source["mode"] == "pdf":
+        if pdf:
+            validate_pdf(pdf.content)
         missing = [] if pdf else ["PDF 正文"]
     else:
         missing = [section["label"] for section in task.definition["sections"]
@@ -118,9 +116,7 @@ def submit_report(db, actor, task_id, body):
     prior = db.scalar(select(ReportVersion).where(ReportVersion.report_id == report.id, ReportVersion.request_key == key))
     if prior is not None:
         return receipt(prior)
-    writable_report(task, course, member, assignment)
-    if report.state not in ("draft", "submitted", "returned"):
-        fail("REPORT_LOCKED")
+    writable_report(task, course, member, assignment, report)
     due = effective_deadline(task, assignment, report)
     if utc_now() >= due:
         fail("DEADLINE_PASSED")
