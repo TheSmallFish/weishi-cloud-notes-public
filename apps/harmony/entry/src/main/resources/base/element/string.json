@@ -47,6 +47,722 @@
     {
       "name": "connection_failed",
       "value": "连接失败，请检查网络和服务是否启动。"
+    },
+    {
+      "name": "account_login",
+      "value": "登录"
+    },
+    {
+      "name": "account_password",
+      "value": "密码"
+    },
+    {
+      "name": "login_loading",
+      "value": "正在登录…"
+    },
+    {
+      "name": "login_required",
+      "value": "请输入登录账号和密码。"
+    },
+    {
+      "name": "password_help",
+      "value": "忘记密码"
+    },
+    {
+      "name": "password_help_detail",
+      "value": "请联系课程管理员重置密码。"
+    },
+    {
+      "name": "first_password",
+      "value": "首次登录修改密码"
+    },
+    {
+      "name": "edit_password",
+      "value": "修改密码"
+    },
+    {
+      "name": "current_password",
+      "value": "当前密码"
+    },
+    {
+      "name": "new_password",
+      "value": "新密码"
+    },
+    {
+      "name": "confirm_password",
+      "value": "确认密码"
+    },
+    {
+      "name": "saving_password",
+      "value": "正在保存…"
+    },
+    {
+      "name": "save_password",
+      "value": "保存密码"
+    },
+    {
+      "name": "cancel",
+      "value": "取消"
+    },
+    {
+      "name": "logout",
+      "value": "退出登录"
+    },
+    {
+      "name": "role_student",
+      "value": "学生"
+    },
+    {
+      "name": "role_teacher",
+      "value": "教师"
+    },
+    {
+      "name": "role_admin",
+      "value": "管理员"
+    },
+    {
+      "name": "work_student",
+      "value": "我的实验"
+    },
+    {
+      "name": "work_teacher",
+      "value": "教学工作台"
+    },
+    {
+      "name": "work_admin",
+      "value": "教学数据管理"
+    },
+    {
+      "name": "choose_role",
+      "value": "选择工作区"
+    },
+    {
+      "name": "change_role",
+      "value": "切换角色"
+    },
+    {
+      "name": "no_role",
+      "value": "此账号尚未分配角色，请联系管理员。"
+    },
+    {
+      "name": "my_account",
+      "value": "我的账号"
+    },
+    {
+      "name": "login_invalid",
+      "value": "登录账号或密码有误。"
+    },
+    {
+      "name": "current_invalid",
+      "value": "当前密码有误。"
+    },
+    {
+      "name": "current_required",
+      "value": "请输入当前密码。"
+    },
+    {
+      "name": "account_disabled",
+      "value": "此账号已停用，请联系管理员。"
+    },
+    {
+      "name": "session_expired",
+      "value": "登录已失效，请重新登录。"
+    },
+    {
+      "name": "password_too_short",
+      "value": "新密码至少需要 %d 个字符。"
+    },
+    {
+      "name": "password_unchanged",
+      "value": "请使用与原密码不同的新密码。"
+    },
+    {
+      "name": "password_mismatch",
+      "value": "请输入一致的新密码。"
+    },
+    {
+      "name": "database_unavailable",
+      "value": "当前无法读取账号，请检查服务和数据库。"
+    },
+    {
+      "name": "request_failed",
+      "value": "操作未完成，请检查输入后重试。"
+    },
+    {
+      "name": "login_name",
+      "value": "登录账号"
+    },
+    {
+      "name": "login_placeholder",
+      "value": "输入学号或登录账号"
+    },
+    {
+      "name": "profile_login_name",
+      "value": "账号 %s"
+    },
+    {
+      "name": "profile_account_label",
+      "value": "账号"
+    },
+    {
+      "name": "login_service_unavailable",
+      "value": "暂时无法连接，请联系管理员。"
+    },
+    {
+      "name": "people_title",
+      "value": "人员与角色"
+    },
+    {
+      "name": "people_open",
+      "value": "人员管理"
+    },
+    {
+      "name": "people_back",
+      "value": "返回工作区"
+    },
+    {
+      "name": "people_query",
+      "value": "姓名或账号"
+    },
+    {
+      "name": "people_search",
+      "value": "查询"
+    },
+    {
+      "name": "people_filter",
+      "value": "状态"
+    },
+    {
+      "name": "people_all",
+      "value": "全部"
+    },
+    {
+      "name": "people_enabled",
+      "value": "启用"
+    },
+    {
+      "name": "people_disabled",
+      "value": "停用"
+    },
+    {
+      "name": "people_new",
+      "value": "新增人员"
+    },
+    {
+      "name": "people_edit",
+      "value": "编辑"
+    },
+    {
+      "name": "people_name",
+      "value": "姓名"
+    },
+    {
+      "name": "people_roles",
+      "value": "角色"
+    },
+    {
+      "name": "people_reason",
+      "value": "维护原因"
+    },
+    {
+      "name": "people_reset_reason",
+      "value": "重置原因"
+    },
+    {
+      "name": "people_save",
+      "value": "保存人员"
+    },
+    {
+      "name": "people_reset",
+      "value": "重置密码"
+    },
+    {
+      "name": "people_generate",
+      "value": "生成初始密码"
+    },
+    {
+      "name": "people_reset_hint",
+      "value": "重置后，此账号的现有登录会话将退出。"
+    },
+    {
+      "name": "people_password",
+      "value": "初始密码"
+    },
+    {
+      "name": "people_password_hint",
+      "value": "请将密码交给本人。首次登录后须修改密码。"
+    },
+    {
+      "name": "people_close",
+      "value": "关闭"
+    },
+    {
+      "name": "people_history",
+      "value": "维护记录"
+    },
+    {
+      "name": "people_history_more",
+      "value": "查看更早记录"
+    },
+    {
+      "name": "people_history_empty",
+      "value": "目前没有维护记录。"
+    },
+    {
+      "name": "people_history_create",
+      "value": "新增账号"
+    },
+    {
+      "name": "people_history_update",
+      "value": "更新资料、角色或状态"
+    },
+    {
+      "name": "people_history_reset",
+      "value": "重置密码"
+    },
+    {
+      "name": "people_previous",
+      "value": "上一页"
+    },
+    {
+      "name": "people_next",
+      "value": "下一页"
+    },
+    {
+      "name": "people_empty",
+      "value": "没有符合条件的人员。"
+    },
+    {
+      "name": "people_busy",
+      "value": "正在处理…"
+    },
+    {
+      "name": "people_saved",
+      "value": "人员信息已保存。"
+    },
+    {
+      "name": "people_reset_saved",
+      "value": "密码已重置，原会话已失效。"
+    },
+    {
+      "name": "people_invalid",
+      "value": "请核对必填项和输入长度。"
+    },
+    {
+      "name": "people_role_required",
+      "value": "请至少选择一个角色。"
+    },
+    {
+      "name": "people_forbidden",
+      "value": "当前账号没有人员维护权限。"
+    },
+    {
+      "name": "people_change_required",
+      "value": "请先修改初始密码。"
+    },
+    {
+      "name": "people_duplicate",
+      "value": "账号已存在。"
+    },
+    {
+      "name": "people_not_found",
+      "value": "该人员记录已找不到，请刷新列表。"
+    },
+    {
+      "name": "people_own_access",
+      "value": "请保留自己的管理员权限和启用状态。修改自己的密码请使用账号设置。"
+    },
+    {
+      "name": "people_unassigned",
+      "value": "待分配"
+    },
+    {
+      "name": "workspace_dashboard",
+      "value": "工作台"
+    },
+    {
+      "name": "workspace_course",
+      "value": "课程"
+    },
+    {
+      "name": "workspace_profile",
+      "value": "我的"
+    },
+    {
+      "name": "workspace_open_courses",
+      "value": "进入课程"
+    },
+    {
+      "name": "workspace_teacher_intro",
+      "value": "创建课程，查看学生加入情况。"
+    },
+    {
+      "name": "workspace_student_intro",
+      "value": "查看我的课程，搜索开放课程或凭课程码加入。"
+    },
+    {
+      "name": "workspace_admin_intro",
+      "value": "查询人员、维护角色和账号状态。"
+    },
+    {
+      "name": "workspace_planned",
+      "value": "后续模块"
+    },
+    {
+      "name": "workspace_planned_teacher",
+      "value": "实验任务 · 签到与小测 · 报告批阅"
+    },
+    {
+      "name": "workspace_planned_student",
+      "value": "实验记录 · 签到与小测 · 实验报告"
+    },
+    {
+      "name": "workspace_planned_admin",
+      "value": "教学基础数据导入 · 课程名册"
+    },
+    {
+      "name": "course_teacher_title",
+      "value": "教学课程"
+    },
+    {
+      "name": "course_student_title",
+      "value": "我的课程"
+    },
+    {
+      "name": "course_create",
+      "value": "创建课程"
+    },
+    {
+      "name": "course_save",
+      "value": "保存课程"
+    },
+    {
+      "name": "course_name",
+      "value": "课程名称"
+    },
+    {
+      "name": "course_term",
+      "value": "学期"
+    },
+    {
+      "name": "course_description",
+      "value": "课程说明"
+    },
+    {
+      "name": "course_modes",
+      "value": "学生加入方式"
+    },
+    {
+      "name": "course_open",
+      "value": "开放选课"
+    },
+    {
+      "name": "course_code_mode",
+      "value": "课程码加入"
+    },
+    {
+      "name": "course_closed",
+      "value": "暂不开放"
+    },
+    {
+      "name": "course_code",
+      "value": "课程码"
+    },
+    {
+      "name": "course_submit_code",
+      "value": "加入课程"
+    },
+    {
+      "name": "course_search_placeholder",
+      "value": "按课程名、学期或教师搜索"
+    },
+    {
+      "name": "course_search",
+      "value": "搜索"
+    },
+    {
+      "name": "course_add",
+      "value": "选课"
+    },
+    {
+      "name": "course_empty_teacher",
+      "value": "创建课程后，学生可按你设置的方式加入。"
+    },
+    {
+      "name": "course_empty_student",
+      "value": "加入课程后，课程会出现在这里。"
+    },
+    {
+      "name": "course_empty_open",
+      "value": "没有符合条件的开放课程。"
+    },
+    {
+      "name": "course_created",
+      "value": "已创建「%s」。"
+    },
+    {
+      "name": "course_joined",
+      "value": "已加入「%s」。"
+    },
+    {
+      "name": "course_count",
+      "value": "%d 位学生"
+    },
+    {
+      "name": "course_missing",
+      "value": "请填写课程名称和学期。"
+    },
+    {
+      "name": "course_code_missing",
+      "value": "请输入课程码。"
+    },
+    {
+      "name": "course_not_found",
+      "value": "没有找到该课程，请核对课程码。"
+    },
+    {
+      "name": "course_forbidden",
+      "value": "当前角色无法执行此操作。"
+    },
+    {
+      "name": "course_join_unavailable",
+      "value": "该课程当前无法通过此方式加入。"
+    },
+    {
+      "name": "course_invalid",
+      "value": "请检查填写内容，再重试。"
+    },
+    {
+      "name": "course_reload",
+      "value": "重新加载"
+    },
+    {
+      "name": "people_password_optional",
+      "value": "请将密码交给本人。登录后可在「我的账号」中修改。"
+    },
+    {
+      "name": "workspace_admin_tools",
+      "value": "批量导入与实验模板"
+    },
+    {
+      "name": "workspace_notice",
+      "value": "站内消息"
+    },
+    {
+      "name": "workspace_detail",
+      "value": "打开实验工作区"
+    },
+    {
+      "name": "workspace_file_saved",
+      "value": "文件已保存。"
+    },
+    {
+      "name": "workspace_file_failed",
+      "value": "保存失败，请检查文件权限或稍后重试。"
+    },
+    {
+      "name": "workspace_camera_failed",
+      "value": "无法取得照片，请检查相机或改用选图。"
+    },
+    {
+      "name": "admin_people_overview",
+      "value": "人员概况"
+    },
+    {
+      "name": "admin_quick_actions",
+      "value": "管理工具"
+    },
+    {
+      "name": "admin_pending_imports",
+      "value": "待确认导入"
+    },
+    {
+      "name": "admin_pending_count",
+      "value": "%d 个批次"
+    },
+    {
+      "name": "admin_pending_empty",
+      "value": "当前没有待确认批次"
+    },
+    {
+      "name": "admin_pending_view",
+      "value": "查看最新批次"
+    },
+    {
+      "name": "admin_overview_loading",
+      "value": "正在读取概况…"
+    },
+    {
+      "name": "admin_overview_retry",
+      "value": "重试"
+    },
+    {
+      "name": "admin_overview_failed",
+      "value": "暂时无法读取概况"
+    },
+    {
+      "name": "admin_home_title",
+      "value": "管理工作台"
+    },
+    {
+      "name": "campus_photo_license",
+      "value": "校园照片 · SSYoung、Zhou Guanhuai · CC BY-SA 4.0 · 已缩放裁切"
+    },
+    {
+      "name": "admin_people_detail",
+      "value": "查找师生账号、调整角色和重置密码"
+    },
+    {
+      "name": "admin_import_detail",
+      "value": "批量导入人员和课程，维护实验模板"
+    },
+    {
+      "name": "people_role_all",
+      "value": "全部人员"
+    },
+    {
+      "name": "people_deleted",
+      "value": "已删除"
+    },
+    {
+      "name": "people_deleted_error",
+      "value": "该账号已删除，请先恢复。"
+    },
+    {
+      "name": "people_active_courses",
+      "value": "该教师仍负责未结课课程。请先移交授课关系或完成结课。"
+    },
+    {
+      "name": "people_delete",
+      "value": "删除账号"
+    },
+    {
+      "name": "people_restore",
+      "value": "恢复账号"
+    },
+    {
+      "name": "people_delete_confirm",
+      "value": "确认删除账号"
+    },
+    {
+      "name": "people_restore_confirm",
+      "value": "确认恢复账号"
+    },
+    {
+      "name": "people_delete_hint",
+      "value": "账号将移入「已删除」，现有登录会话将退出，历史教学记录继续保留。"
+    },
+    {
+      "name": "people_restore_hint",
+      "value": "恢复后的账号为停用状态，可核对角色后再启用。"
+    },
+    {
+      "name": "people_reason_required",
+      "value": "请填写操作原因。"
+    },
+    {
+      "name": "people_delete_done",
+      "value": "账号已删除，可在「已删除」中恢复。"
+    },
+    {
+      "name": "people_restore_done",
+      "value": "账号已恢复为停用状态。"
+    },
+    {
+      "name": "experiment_management_tagline",
+      "value": "实验记录与数据管理"
+    },
+    {
+      "name": "return_to_login",
+      "value": "返回登录"
+    },
+    {
+      "name": "dismiss_feedback",
+      "value": "关闭提示"
+    },
+    {
+      "name": "course_delete",
+      "value": "删除课程"
+    },
+    {
+      "name": "course_delete_confirm",
+      "value": "确认删除课程"
+    },
+    {
+      "name": "course_delete_prompt",
+      "value": "删除「%s」及其课程码？"
+    },
+    {
+      "name": "course_deleted",
+      "value": "已删除「%s」。"
+    },
+    {
+      "name": "course_has_history",
+      "value": "课程已有成员、实验或教学记录，可在课程设置中结课。"
+    },
+    {
+      "name": "course_already_archived",
+      "value": "课程已结课，可以在历史课程查看。"
+    },
+    {
+      "name": "people_page_number",
+      "value": "第 %d 页"
+    },
+    {
+      "name": "profile_copy",
+      "value": "复制账号"
+    },
+    {
+      "name": "profile_copy_done",
+      "value": "账号已复制。"
+    },
+    {
+      "name": "profile_copy_failed",
+      "value": "未能复制账号。"
+    },
+    {
+      "name": "profile_phone",
+      "value": "电话号码"
+    },
+    {
+      "name": "profile_phone_empty",
+      "value": "未填写"
+    },
+    {
+      "name": "profile_phone_add",
+      "value": "添加"
+    },
+    {
+      "name": "profile_phone_save",
+      "value": "保存"
+    },
+    {
+      "name": "profile_phone_saved",
+      "value": "电话号码已更新。"
+    },
+    {
+      "name": "profile_phone_invalid",
+      "value": "请输入有效的电话号码，或清空后保存。"
+    },
+    {
+      "name": "profile_help",
+      "value": "账号帮助"
+    },
+    {
+      "name": "profile_help_detail",
+      "value": "忘记密码、账号被停用或姓名有误时，请联系课程管理员。管理员可请另一位有权限的管理员处理。"
+    },
+    {
+      "name": "course_current",
+      "value": "当前课程"
+    },
+    {
+      "name": "course_history",
+      "value": "历史课程"
+    },
+    {
+      "name": "course_history_empty",
+      "value": "暂无历史课程。"
     }
   ]
 }

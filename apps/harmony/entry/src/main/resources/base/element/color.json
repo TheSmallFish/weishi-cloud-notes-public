@@ -3,6 +3,38 @@
     {
       "name": "start_window_background",
       "value": "#FFFFFF"
+    },
+    {
+      "name": "account_navy",
+      "value": "#102E57"
+    },
+    {
+      "name": "account_blue",
+      "value": "#2459AD"
+    },
+    {
+      "name": "account_muted",
+      "value": "#536984"
+    },
+    {
+      "name": "account_ink",
+      "value": "#112A48"
+    },
+    {
+      "name": "account_paper",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "account_error",
+      "value": "#912A2A"
+    },
+    {
+      "name": "account_error_bg",
+      "value": "#FFF2F0"
+    },
+    {
+      "name": "account_canvas",
+      "value": "#F4F7FC"
     }
   ]
 }

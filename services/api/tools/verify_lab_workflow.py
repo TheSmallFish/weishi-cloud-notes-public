@@ -1,0 +1,477 @@
+"""Exercise the real local API and MySQL without resetting existing data."""
+
+import csv
+import json
+import secrets
+from datetime import datetime, timedelta, timezone
+from io import BytesIO, StringIO
+from urllib.error import HTTPError
+from urllib.parse import urlencode
+from urllib.request import Request, urlopen
+from uuid import uuid4
+
+from openpyxl import Workbook
+from PIL import Image
+from reportlab.pdfgen import canvas
+from sqlalchemy import delete, select
+from sqlalchemy.orm import Session
+
+from app.accounts.demo_config import demo_password
+from app.accounts.models import Account, AccountChange
+from app.courses.models import Course, CourseMember
+from app.database import engine
+from app.labs import models
+
+
+HOST = "http://127.0.0.1:8000"
+LAB = "/api/labs"
+ADMIN = "/api/admin/accounts"
+
+
+def call(path, token=None, method="GET", body=None, code=200, *, raw=False):
+    headers = {"Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = "Bearer " + token
+    if isinstance(body, bytes):
+        raw_body = body
+        headers["Content-Type"] = "application/octet-stream"
+    else:
+        raw_body = json.dumps(body).encode() if body is not None else None
+    request = Request(HOST + path, data=raw_body, headers=headers, method=method)
+    try:
+        with urlopen(request, timeout=15) as response:
+            actual = response.status
+            result = response.read() if raw or actual == 204 else json.load(response)
+    except HTTPError as error:
+        actual, result = error.code, json.load(error)
+    assert actual == code, (method, path, actual, code, result if isinstance(result, dict) else None)
+    return result
+
+
+def login(name, password):
+    data = call("/api/auth/login", method="POST", body={"login_name": name, "password": password, "transport": "native"})
+    assert not data["account"]["must_change_password"]
+    return data["token"]
+
+
+def stamp(**delta):
+    return (datetime.now(timezone.utc) + timedelta(**delta)).isoformat()
+
+
+def csv_file(rows):
+    buffer = StringIO(newline="")
+    csv.writer(buffer).writerows(rows)
+    return buffer.getvalue().encode("utf-8-sig")
+
+
+def spreadsheet(rows):
+    book = Workbook()
+    for row in rows:
+        book.active.append(row)
+    buffer = BytesIO()
+    book.save(buffer)
+    return buffer.getvalue()
+
+
+def picture():
+    buffer = BytesIO()
+    Image.new("RGB", (36, 24), color="#4E86BA").save(buffer, "PNG")
+    return buffer.getvalue()
+
+
+class Check:
+    def __init__(self):
+        self.prefix = "LABQA-" + secrets.token_hex(4) + "-"
+        self.term = self.prefix + "TERM"
+        self.templates = []
+        self.batches = []
+        self.tokens = []
+
+    def session(self, name, password):
+        token = login(name, password)
+        self.tokens.append(token)
+        return token
+
+    def make_person(self, admin, suffix, role):
+        name = self.prefix + suffix
+        result = call(ADMIN, admin, "POST", {"personnel_id": name, "login_name": name, "display_name": name,
+                      "roles": [role], "enabled": True, "reason": "系统联调一次性账号"}, code=201)
+        return result["account"]["id"], self.session(name, result["initial_password"])
+
+    def batch(self, admin, category, name, content):
+        query = urlencode({"category": category, "term": self.term, "name": name})
+        preview = call(LAB + "/imports?" + query, admin, "POST", content)
+        self.batches.append(preview["id"])
+        return preview
+
+    def confirm(self, admin, batch, expected=200):
+        return call(LAB + f"/imports/{batch['id']}/confirm", admin, "POST", code=expected)
+
+    def setup(self):
+        password = demo_password()
+        if password is None:
+            raise SystemExit("请在指定本机演示库运行联调，WEISHI_DEMO_PASSWORD 必须已配置。")
+        admin = self.session("DEMO-ADMIN", password)
+        teacher_id, teacher = self.make_person(admin, "TEACHER", "teacher")
+        student_id, student = self.make_person(admin, "STUDENT", "student")
+        outsider_id, outsider = self.make_person(admin, "OUTSIDER", "student")
+        student2_id, student2 = self.make_person(admin, "STUDENT2", "student")
+        account_name = self.prefix + "IMPORTED"
+        account_number = account_name + '-ID'
+        headers = ["personnel_id", "login_name", "display_name", "roles", "enabled"]
+        assert '账号,姓名,角色,状态' in call(LAB + '/imports/template?category=people', admin, raw=True).decode('utf-8-sig')
+        bad = self.batch(admin, "people", "invalid.csv", csv_file([headers, [account_name, "", "联调导入", "student", "true"]]))
+        assert bad["counts"]["error"] == 1
+        self.confirm(admin, bad, expected=422)
+        assert "账号".encode() in call(LAB + f"/imports/{bad['id']}/errors.csv", admin, raw=True)
+        first = self.batch(admin, "people", "people.csv", csv_file([headers, [account_number, account_name, "联调导入", "student", "true"]]))
+        same_preview = self.batch(admin, "people", "people2.csv", csv_file([headers, [account_number, account_name, "联调导入", "student", "true"]]))
+        assert self.confirm(admin, first)["status"] == "confirmed"
+        assert self.confirm(admin, first)["id"] == first["id"]
+        assert self.confirm(admin, same_preview, expected=409)["detail"]["code"] == "IMPORT_STALE"
+        person_match = call(ADMIN + "?q=" + account_name, admin)
+        assert len(person_match["accounts"]) == 1
+        update_one = self.batch(admin, "people", "人员.csv", csv_file([
+            ["账号", "姓名", "角色", "状态"], [account_name, "导入后修正", "学生", "启用"],
+        ]))
+        assert update_one["counts"]["change"] == 1
+        self.confirm(admin, update_one)
+        assert call(ADMIN + "?q=" + account_name, admin)["accounts"][0]["personnel_id"] == account_number
+        history = call(LAB + "/imports?summary=true", admin)
+        assert history["items"][0]["id"] == update_one["id"] and "rows" not in history["items"][0]
+        assert call(LAB + f"/imports/{update_one['id']}", admin)["rows"][0]["input"]["login_name"] == account_name
+        assert call("/api/auth/profile", student, "PUT", {"contact": "lab@example.invalid"})["contact"] == "lab@example.invalid"
+
+        course_code = self.prefix + "IMPORT"
+        teacher_number = self.prefix + "TEACHER"
+        course_csv = csv_file([["课程编号", "课程名称", "教师账号", "课程说明", "加入方式"],
+                               [course_code, "光学测量与数据处理", teacher_number, "联调光学实验", "开放选课"]])
+        course_batch = self.batch(admin, "courses", "courses.csv", course_csv)
+        assert self.confirm(admin, course_batch)["counts"]["new"] == 1
+        teacher_batch = self.batch(admin, "teachers", "授课.csv", csv_file(
+            [["course_code", "teacher_id"], [course_code, teacher_number]]))
+        assert self.confirm(admin, teacher_batch)["counts"]["same"] == 1
+        main_course = next(row for row in call("/api/courses?role=teacher", teacher)["mine"] if row["term"] == self.term)
+        code_course = call("/api/courses", teacher, "POST", {
+            "name": "数字电路实验", "term": self.term, "description": "联调电路实验",
+            "join_mode": "code", "request_key": str(uuid4()),
+        }, code=201)
+        course_id = main_course["id"]
+        call(f"/api/courses/{course_id}/join", student, "POST")
+        call("/api/courses/join-code", student2, "POST", {"code": code_course["join_code"]})
+        roster_workbook = spreadsheet([["课程编号", "学生账号", "是否在课"],
+                                      [course_code, self.prefix + "STUDENT2", "是"]])
+        roster = self.batch(admin, "roster", "roster.xlsx", roster_workbook)
+        assert self.confirm(admin, roster)["counts"]["new"] == 1
+        self_service_roster = self.batch(admin, "roster", "自主建课名册.xlsx", spreadsheet([
+            ["course_code", "student_id", "active"], [str(code_course["id"]), self.prefix + "STUDENT", "true"],
+        ]))
+        assert self.confirm(admin, self_service_roster)["counts"]["new"] == 1
+        overview = call(LAB + f"/courses/{course_id}", teacher)
+        assert {row["id"] for row in overview["members"] if row["active"]} == {student_id, student2_id}
+        call(LAB + f"/courses/{course_id}", outsider, code=403)
+        call(LAB + f"/courses/{course_id}/announcement", teacher, "POST", {"text": "请带实验记录本"})
+        assert any("实验记录本" in row["message"] for row in call(LAB + "/notices", student))
+
+        definition = {
+            "fields": [{"key": "distance", "label": "物距", "unit": "cm"}, {"key": "image", "label": "像距", "unit": "cm"}],
+            "steps": ["校准光具座", "记录两组读数"],
+            "sections": [{"key": "result", "label": "实验结论", "required": True}],
+            "rubric": [{"key": "reasoning", "label": "结论与依据", "max_score": 20}],
+            "require_record": True,
+        }
+        template = call(LAB + "/templates", admin, "POST", {
+            "title": self.prefix + "焦距测量", "detail": "观察凸透镜成像并记录两种距离", "definition": definition,
+        })
+        self.templates.append(template["id"])
+        drafts = call(LAB + "/templates/generate", teacher, "POST", {
+            "template_id": template["id"], "course_ids": [course_id, code_course["id"]], "due_at": stamp(days=1),
+        })
+        assert len(drafts) == 2
+        task_id = next(item["id"] for item in drafts if item["course_id"] == course_id)
+        assert not call(LAB + f"/courses/{course_id}", student)["tasks"]
+        call(LAB + f"/tasks/{task_id}/publish", teacher, "POST")
+        assert call(LAB + f"/tasks/{task_id}", student)["definition"] == definition
+        call(LAB + f"/tasks/{task_id}/schedule", teacher, "PUT", {
+            "due_at": stamp(days=2), "detail": "补充提交说明", "reason": "本周实验室调整",
+        })
+        return admin, teacher, student, student2, outsider, student_id, student2_id, course_id, task_id
+
+    def targeted_review(self, teacher, student, student2, student_id, student2_id, course_id, original_task):
+        base = LAB + f"/courses/{course_id}"
+        definition = call(LAB + f"/tasks/{original_task}", teacher)["definition"]
+        due = stamp(days=1)
+        task = call(base + "/tasks", teacher, "POST", {
+            "title": "光具座分组复测", "detail": "", "definition": definition,
+            "due_at": due, "students": [student_id],
+        })
+        root = LAB + f"/tasks/{task['id']}"
+        call(root + "/publish", teacher, "POST")
+        assert call(root, teacher)["participants"] == [student_id]
+        call(root, student2, code=403)
+        deadline = stamp(days=2)
+        added = call(root + f"/participants/{student2_id}", teacher, "PUT", {
+            "extension_at": deadline, "reason": "加入补测小组",
+        })
+        assert added["added"]
+        assert call(root, student2)["effective_due"] == added["extension_at"]
+        assert call(root, student)["effective_due"] != added["extension_at"]
+        assert call(root, teacher)["participant_settings"][str(student2_id)]["extension_at"] == added["extension_at"]
+        assert any("实验已补派" in row["message"] for row in call(LAB + "/notices", student2))
+        saved = call(root + f"/participants/{student2_id}", teacher, "PUT", {"reason": "恢复常规截止"})
+        assert not saved["added"] and saved["extension_at"] is None
+        assert call(root, student2)["effective_due"] == call(root, student)["effective_due"]
+
+        bank = LAB + "/quiz-bank"
+        headers = next(csv.reader(StringIO(call(bank + "/template.csv", teacher, raw=True).decode("utf-8-sig"))))
+        def question_row(prompt, answer, points):
+            row = {"题干": prompt, "选项A": "校准", "选项B": "读数", "正确选项": answer, "分值": points, "解析": "先校准仪器"}
+            return [row.get(header, "") for header in headers]
+        questions = [headers, question_row("实验第一步是什么？", "A", 2), question_row("校准后做什么？", "b", 1.5)]
+        csv_path = bank + "/import?name=quiz.csv"
+        workbook_path = bank + "/import?name=quiz.xlsx&target=bank"
+        assert call(csv_path, teacher, "POST", csv_file(questions))["questions"][1]["correct"] == 1
+        assert len(call(workbook_path, teacher, "POST", spreadsheet(questions))["questions"]) == 2
+        assert call(workbook_path, teacher, "POST", spreadsheet(questions))["questions"] == []
+        bad = call(csv_path, teacher, "POST", csv_file([*questions, question_row("错误行", "H", 1)]), code=422)
+        assert bad["detail"]["rows"][0]["row"] == 4
+        call(csv_path, student, "POST", csv_file(questions), code=403)
+
+        report = root + "/report"
+        file_path = root + "/materials?name=original.pdf&kind=report"
+        call(file_path, student, "POST", picture(), code=422)
+        document = BytesIO()
+        writer = canvas.Canvas(document)
+        writer.drawString(64, 720, "Optics lab report from the student")
+        writer.save()
+        pdf = document.getvalue()
+        material = call(file_path, student, "POST", pdf)
+        attachment = LAB + f"/materials/{material['id']}"
+        call(attachment, teacher, code=403)
+        call(report, student2, "PUT", {"revision": 0, "mode": "pdf", "pdf_id": material["id"], "sections": {}}, code=422)
+        draft = call(report, student, "PUT", {"revision": 0, "mode": "pdf", "pdf_id": material["id"], "sections": {}})
+        assert draft["mode"] == "pdf" and not draft["sections"]
+        assert call(attachment, student, "DELETE", code=409)["detail"]["code"] == "PDF_IN_DRAFT"
+        assert call(report + "/preview", student)["missing"] == ["实验读数"]
+        call(root + "/journal", student, "PUT", {
+            "revision": 0, "rows": [{"values": {"distance": 24, "image": 36}}], "steps": [0],
+        })
+        preview = call(report + "/preview", student)
+        assert not preview["missing"] and preview["snapshot"]["pdf"]["id"] == material["id"]
+        receipt = call(report + "/submit", student, "POST", {
+            "draft_revision": preview["draft_revision"], "journal_revision": preview["journal_revision"],
+            "request_key": str(uuid4()),
+        })
+        version = LAB + f"/versions/{receipt['id']}"
+        assert call(version, teacher)["snapshot"]["pdf"]["name"] == "original.pdf"
+        assert call(version + "/report.pdf", teacher, raw=True) == pdf
+        call(version + "/report.pdf", student2, code=403)
+        assert call(attachment, student, "DELETE", code=409)["detail"]["code"] == "PDF_IN_VERSION"
+        print("Targeted assignment, standalone deadlines, CSV/XLSX quiz import and original PDF reporting passed.")
+
+    def session_actions(self, teacher, student, student2, outsider, student2_id, course_id, task_id):
+        root = LAB + f"/tasks/{task_id}"
+        slots = {"label": "第一场", "place": "实验楼 B201", "starts_at": stamp(minutes=10),
+                 "opens_at": stamp(minutes=-5), "closes_at": stamp(minutes=10)}
+        day = call(root + "/meetings", teacher, "POST", slots)
+        revised = call(root + f"/meetings/{day['id']}", teacher, "PUT", {**slots, "place": "实验楼 B202", "reason": "实验室调度"})
+        checkin = root + f"/meetings/{day['id']}/checkin"
+        call(checkin, student, "POST", {"code": "NOTVALID"}, code=409)
+        call(checkin, student, "POST", {"code": "无效签到码"}, code=409)
+        call(root + f"/participants/{student2_id}", teacher, "PUT", {"exempt": True, "reason": "免交报告，照常参加实验"})
+        assert call(checkin, student2, "POST", {"code": revised["code"]})["status"] == "present"
+        assert call(root + "/journal", student2, "PUT", {
+            "revision": 0, "rows": [{"values": {"distance": 24}, "note": ""}], "steps": [], "notes": "",
+        })["revision"] == 1
+        assert call(root + "/report", student2, "PUT", {
+            "revision": 0, "sections": {"result": "无需提交"}, "file_ids": [],
+        }, code=409)["detail"]["code"] == "PARTICIPATION_CLOSED"
+        arrived = call(checkin, student, "POST", {"code": revised["code"]})
+        assert call(checkin, student, "POST", {"code": revised["code"]}) == arrived
+        request_base = LAB + f"/courses/{course_id}/requests"
+        request = {"task_id": task_id, "meeting_id": day["id"], "kind": "leave", "reason": "课前请假"}
+        proof = picture()
+        material = call(root + "/materials?name=proof.png&kind=request", student2, "POST", proof)
+        proof_route = LAB + f"/materials/{material['id']}"
+        request["evidence_id"] = material["id"]
+        assert call(proof_route, student2, raw=True) == proof
+        call(proof_route, teacher, code=403)
+        assert call(request_base, student, "POST", request, code=422)["detail"]["code"] == "INVALID_MATERIALS"
+        leave = call(request_base, student2, "POST", request)
+        assert call(request_base, student2, "POST", request)["id"] == leave["id"]
+        assert call(proof_route, teacher, raw=True) == proof
+        call(proof_route, student, code=403)
+        call(proof_route, outsider, code=403)
+        assert call(LAB + f"/courses/{course_id}", teacher)["requests"][0]["evidence_id"] == material["id"]
+        decision_route = request_base + f"/{leave['id']}"
+        call(decision_route, teacher, "PUT", {"approved": True, "decision": "已核对"})
+        assert call(root, student2)["meetings"][0]["attendance"] == "excused"
+        correction = {"approved": False, "decision": "重新核对考勤记录"}
+        assert call(decision_route, teacher, "PUT", correction, code=422)["detail"]["code"] == "ATTENDANCE_REVIEW_REQUIRED"
+        call(decision_route, teacher, "PUT", {**correction, "attendance_status": "absent"})
+        assert call(root, student2)["meetings"][0]["attendance"] == "absent"
+        makeup = call(root + "/meetings", teacher, "POST", {**slots, "label": "补做场", "kind": "makeup", "students": []})
+        makeup_request = {"task_id": task_id, "kind": "makeup", "reason": "补录实验"}
+        call(request_base, student2, "POST", {**makeup_request, "meeting_id": makeup["id"]}, code=422)
+        request = call(request_base, student2, "POST", makeup_request)
+        call(request_base + f"/{request['id']}", teacher, "PUT", {
+            "approved": True, "decision": "安排补做", "makeup_id": makeup["id"], "extension_at": stamp(days=3),
+        })
+        assert len(call(root, student2)["meetings"]) == 2
+        call(root + f"/meetings/{day['id']}/attendance/{student2_id}", teacher, "PUT",
+             {"status": "late", "reason": "核对纸质签到"})
+        quiz = {"opens_at": stamp(minutes=-5), "closes_at": stamp(minutes=5), "reveal": "after_submit",
+                "questions": [{"prompt": "长度采用何单位", "options": ["cm", "kg"], "correct": 0,
+                               "points": 4, "explanation": "cm 是长度单位"}]}
+        bank = LAB + "/quiz-bank"
+        original = quiz["questions"][0]
+        saved_question = call(bank, teacher, "POST", original)
+        bank_item = bank + f"/{saved_question['id']}"
+        assert call(bank, teacher)[0]["question"] == original
+        call(bank, student, code=403)
+        call(bank_item, student, "PUT", original, code=403)
+        call(root + "/quiz", teacher, "POST", {**quiz, "questions": [saved_question["question"]]})
+        changed = {**original, "points": 6, "correct": 1, "explanation": "新版本解析"}
+        assert call(bank_item, teacher, "PUT", changed)["question"] == changed
+        assert call(root, teacher)["quiz"]["questions"] == [original]
+        assert "correct" not in call(root, student)["quiz"]["questions"][0]
+        call(root + "/quiz/answers", student, "PUT", {"answers": {"0": 0}})
+        answer = call(root + "/quiz/submit", student, "POST", {"answers": {"0": 0}})
+        assert answer["score"] == 4
+        assert call(root + "/quiz/submit", student2, "POST", {"answers": {"0": 1}})["score"] == 0
+        assert call(root + "/quiz/submit", student, "POST", {"answers": {"0": 1}})["score"] == 4
+        assert len(call(root, student)["history"]) >= 3
+        print("Course, CSV/XLSX import, templates, attendance, private evidence, requests, quiz bank snapshot and notices passed.")
+        return checkin, revised["code"], arrived, root + "/quiz/submit", answer["submitted_at"]
+
+    def report_actions(self, teacher, student, student2, outsider, course_id, task_id):
+        root = LAB + f"/tasks/{task_id}"
+        req = {"revision": 0, "rows": [{"values": {"distance": 22, "image": 19}, "note": "第一组"},
+                                        {"values": {"distance": 27, "image": 17}, "note": "第二组"}], "steps": [0], "notes": "测光"}
+        journal = call(root + "/journal", student, "PUT", req)
+        assert journal["revision"] == 1
+        assert call(root + "/journal", student, "PUT", req, code=409)["detail"]["server"]["revision"] == 1
+        material_path = root + "/materials?name=photo.png&kind=journal"
+        call(material_path, student, "POST", b"wrong", code=422)
+        photo = call(material_path, student, "POST", picture())
+        photo_route = LAB + f"/materials/{photo['id']}"
+        call(photo_route, teacher, code=403)
+        call(photo_route, outsider, code=403)
+
+        def submit(text, revision):
+            call(root + "/report", student, "PUT", {"revision": revision, "sections": {"result": text}, "file_ids": [photo["id"]]})
+            preview = call(root + "/report/preview", student)
+            request = {"draft_revision": preview["draft_revision"], "journal_revision": preview["journal_revision"], "request_key": str(uuid4())}
+            return request, call(root + "/report/submit", student, "POST", request)
+
+        payload, v1 = submit("记录初始观察结果。", 0)
+        assert call(root + "/report/submit", student, "POST", payload) == v1
+        _, v2 = submit("对两组测量进行了初步比较。", 1)
+        version = LAB + f"/versions/{v2['id']}"
+        call(LAB + f"/versions/{v1['id']}/review", teacher, "POST", code=409)
+        call(version + "/review", teacher, "POST")
+        stale = call(root + "/report/preview", student)
+        call(root + "/report/submit", student, "POST", {"draft_revision": stale["draft_revision"],
+              "journal_revision": stale["journal_revision"], "request_key": str(uuid4())}, code=409)
+        review = {"marks": {"reasoning": 0}, "feedback": "先写明误差来源。", "publish": False, "request_key": str(uuid4())}
+        call(version + "/review", teacher, "PUT", review)
+        assert call(version, student)["review"] is None
+        call(version + "/return", teacher, "POST", {"note": "补充误差分析", "due_at": stamp(days=1)})
+        _, v3 = submit("多次测量降低了偶然误差。", 2)
+        current = LAB + f"/versions/{v3['id']}"
+        call(current + "/review", teacher, "POST")
+        call(current + "/review", teacher, "PUT", {**review, "marks": {"reasoning": 100},
+                                                   "publish": True, "request_key": str(uuid4())}, code=422)
+        publish = {**review, "publish": True, "request_key": str(uuid4())}
+        grade = call(current + "/review", teacher, "PUT", publish)
+        assert grade["score"] == 0 and call(current, student)["review"]["score"] == 0
+        progress = call(root + "/progress", teacher)
+        assert progress["grade_samples"] == 1 and progress["average"] == 0
+        assert len(call(root + "/progress", student2)["rows"]) == 1
+        call(root + "/progress.csv", student, code=403)
+        assert "报告成绩".encode() in call(root + "/progress.csv", teacher, raw=True)
+        corrected = call(current + "/review", teacher, "PUT", {**review, "publish": True, "marks": {"reasoning": 19},
+                         "reason": "复核分项依据", "request_key": str(uuid4())})
+        assert corrected["score"] == 19
+        assert call(current + "/review", teacher, "PUT", publish)["score"] == 0
+        assert call(current, student)["review"]["score"] == 19
+        assert call(photo_route + f"?version_id={v3['id']}", teacher, raw=True) == picture()
+        call(current, student2, code=403)
+        assert call(current + "/report.pdf", student, raw=True).startswith(b"%PDF-")
+        assert b"22.0" in call(current + "/readings.csv", teacher, raw=True)
+        chart = call(current + "/chart.svg?x=distance&y=image&shape=line", teacher, raw=True)
+        assert b"<svg" in chart and b"<polyline" in chart
+        message = {"message": "我已核对报告中的第二组数值。", "request_key": str(uuid4())}
+        first = call(current + "/discussion", teacher, "POST", message)
+        assert call(current + "/discussion", teacher, "POST", message)["id"] == first["id"]
+        notice = next(item for item in call(LAB + "/notices", student) if item["version_id"] == v3["id"] and "新回复" in item["message"])
+        assert call(LAB + f"/notices/{notice['id']}", student, "PUT")["read"]
+        assert len(call(current, student)["history"]) == 3
+
+        base = LAB + f"/courses/{course_id}"
+        leaving = call(base + "/requests", student2, "POST", {"kind": "withdrawal", "reason": "联调历史成员"})
+        call(base + f"/requests/{leaving['id']}", teacher, "PUT", {"approved": True, "decision": "批准退出"})
+        assert len(call(root + "/progress?scope=historical", teacher)["rows"]) == 1
+        call(base + "/archive", teacher, "POST", {"reason": "本学期教学结束"})
+        assert call(base, student)["archived"] and call(current + "/report.pdf", student, raw=True).startswith(b"%PDF-")
+        call(root + "/journal", student, "PUT", {"revision": 1, "rows": [], "steps": []}, code=409)
+        print("Journal, attachments, conflict, report revisions, grading, CSV/PDF, discussion and archive passed.")
+
+    def cleanup(self):
+        with Session(engine()) as db, db.begin():
+            courses = list(db.scalars(select(Course.id).where(Course.term == self.term)))
+            tasks = list(db.scalars(select(models.Task.id).where(models.Task.course_id.in_(courses))))
+            meetings = list(db.scalars(select(models.ClassMeeting.id).where(models.ClassMeeting.task_id.in_(tasks))))
+            reports = list(db.scalars(select(models.Report.id).where(models.Report.task_id.in_(tasks))))
+            versions = list(db.scalars(select(models.ReportVersion.id).where(models.ReportVersion.report_id.in_(reports))))
+            for model, condition in (
+                (models.Notice, models.Notice.course_id.in_(courses)),
+                (models.TeachingEvent, models.TeachingEvent.course_id.in_(courses)),
+                (models.Discussion, models.Discussion.version_id.in_(versions)),
+                (models.Review, models.Review.version_id.in_(versions)),
+                (models.ReportVersion, models.ReportVersion.id.in_(versions)),
+                (models.Report, models.Report.id.in_(reports)),
+                (models.Material, models.Material.task_id.in_(tasks)),
+                (models.Journal, models.Journal.task_id.in_(tasks)),
+                (models.QuizAttempt, models.QuizAttempt.task_id.in_(tasks)),
+                (models.Quiz, models.Quiz.task_id.in_(tasks)),
+                (models.StudentRequest, models.StudentRequest.course_id.in_(courses)),
+                (models.Checkin, models.Checkin.meeting_id.in_(meetings)),
+                (models.ClassMeeting, models.ClassMeeting.id.in_(meetings)),
+                (models.Participation, models.Participation.task_id.in_(tasks)),
+                (models.Task, models.Task.id.in_(tasks)),
+                (CourseMember, CourseMember.course_id.in_(courses)),
+                (Course, Course.id.in_(courses)),
+                (models.Template, models.Template.id.in_(self.templates)),
+                (models.ImportBatch, models.ImportBatch.id.in_(self.batches)),
+            ):
+                db.execute(delete(model).where(condition))
+            accounts = list(db.scalars(select(Account.id).where(Account.login_name.startswith(self.prefix, autoescape=True))))
+            db.execute(delete(models.QuizBankQuestion).where(models.QuizBankQuestion.teacher_id.in_(accounts)))
+            db.execute(delete(AccountChange).where(AccountChange.account_id.in_(accounts)))
+            db.execute(delete(Account).where(Account.id.in_(accounts)))
+        print("The run's temporary records were removed.")
+
+    def run(self):
+        if demo_password() is None:
+            raise SystemExit("联调仅使用指定的本机独立演示库。")
+        try:
+            _, teacher, student, student2, outsider, student_id, student2_id, course_id, task_id = self.setup()
+            self.targeted_review(teacher, student, student2, student_id, student2_id, course_id, task_id)
+            checkin, code, receipt, quiz, submitted_at = self.session_actions(
+                teacher, student, student2, outsider, student2_id, course_id, task_id,
+            )
+            self.report_actions(teacher, student, student2, outsider, course_id, task_id)
+            assert call(checkin, student, "POST", {"code": code}) == receipt
+            assert call(quiz, student, "POST", {"answers": {"0": 1}})["submitted_at"] == submitted_at
+            print("Original attendance and quiz receipts remain available after archiving.")
+        finally:
+            try:
+                for token in self.tokens:
+                    call("/api/auth/logout", token, "POST", code=204)
+            finally:
+                self.cleanup()
+
+
+if __name__ == "__main__":
+    Check().run()
