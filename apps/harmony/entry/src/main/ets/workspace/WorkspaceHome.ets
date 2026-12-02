@@ -10,6 +10,8 @@ const HERO_INITIAL_HEIGHT: number = 162;
 const HERO_MIN_HEIGHT: number = 124;
 const HERO_MAX_HEIGHT: number = 248;
 const HERO_VIEWPORT_SHARE: number = 0.29;
+const WIDE_HERO_WIDTH_SHARE: number = 0.21;
+const WIDE_HERO_HEIGHT_SHARE: number = 0.42;
 const WIDE_VIEWPORT: number = 680;
 
 @Component
@@ -124,6 +126,16 @@ export struct WorkspaceHome {
       .accessibilityText(title).onClick(() => { handler(); })
   }
 
+  @Builder
+  ManagementTools() {
+    Column({ space: CARD_GAP }) {
+      Text($r('app.string.admin_quick_actions')).fontSize(17).fontWeight(FontWeight.Bold)
+        .fontColor($r('app.color.account_ink'))
+      this.Action($r('app.string.people_open'), $r('app.string.admin_people_detail'), () => { this.onOpen(''); })
+      this.Action($r('app.string.workspace_admin_tools'), $r('app.string.admin_import_detail'), this.onAdditional)
+    }.width(WIDTH).alignItems(HorizontalAlign.Start)
+  }
+
   build() {
     Scroll() {
       Column({ space: SECTION_GAP }) {
@@ -131,20 +143,30 @@ export struct WorkspaceHome {
           photo: $r('app.media.campus_minggugong'), title: $r('app.string.admin_home_title'),
           caption: this.displayName, tileHeight: this.heroHeight, wide: this.wide
         })
-        this.PeopleOverview()
-        this.PendingImports()
-        Column({ space: CARD_GAP }) {
-          Text($r('app.string.admin_quick_actions')).fontSize(17).fontWeight(FontWeight.Bold)
-            .fontColor($r('app.color.account_ink'))
-          this.Action($r('app.string.people_open'), $r('app.string.admin_people_detail'), () => { this.onOpen(''); })
-          this.Action($r('app.string.workspace_admin_tools'), $r('app.string.admin_import_detail'), this.onAdditional)
-        }.width(WIDTH).alignItems(HorizontalAlign.Start)
+        if (this.wide) {
+          Row({ space: SECTION_GAP }) {
+            Column({ space: SECTION_GAP }) {
+              this.PeopleOverview()
+              this.PendingImports()
+            }.layoutWeight(1)
+            Column() {
+              this.ManagementTools()
+            }.layoutWeight(1)
+          }.width(WIDTH).alignItems(VerticalAlign.Top)
+        } else {
+          this.PeopleOverview()
+          this.PendingImports()
+          this.ManagementTools()
+        }
       }.width(WIDTH).constraintSize({ minHeight: this.wide ? 0 : this.viewportHeight })
         .justifyContent(this.wide ? FlexAlign.Start : FlexAlign.SpaceBetween)
     }.width(WIDTH).height(WIDTH).align(Alignment.Top).scrollBar(BarState.Auto).onSizeChange((_before: SizeOptions, current: SizeOptions) => {
       this.viewportHeight = Number(current.height);
-      this.wide = Number(current.width) >= WIDE_VIEWPORT;
-      this.heroHeight = Math.min(HERO_MAX_HEIGHT, Math.max(HERO_MIN_HEIGHT, this.viewportHeight * HERO_VIEWPORT_SHARE));
+      const width = Number(current.width);
+      this.wide = width >= WIDE_VIEWPORT;
+      const bannerHeight = this.wide ? Math.min(width * WIDE_HERO_WIDTH_SHARE, this.viewportHeight * WIDE_HERO_HEIGHT_SHARE)
+        : this.viewportHeight * HERO_VIEWPORT_SHARE;
+      this.heroHeight = Math.min(HERO_MAX_HEIGHT, Math.max(HERO_MIN_HEIGHT, bannerHeight));
     })
   }
 }

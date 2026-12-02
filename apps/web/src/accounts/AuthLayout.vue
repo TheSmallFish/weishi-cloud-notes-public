@@ -94,7 +94,18 @@ defineProps({ embedded: Boolean })
   .auth-visual { min-height: clamp(205px, 37dvh, 318px); }
   .auth-identity { gap: 12px; }
   .auth-identity img { width: 40px; height: 40px; }
-  .auth-form { align-items: start; padding: clamp(24px, 6vw, 42px); }
+  .auth-form { padding: clamp(24px, 6vw, 42px); }
   .auth-layout--embedded { min-height: 0; }
+}
+@media (min-width: 560px) and (max-height: 550px) {
+  .auth-layout:not(.auth-layout--embedded) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    grid-template-rows: auto;
+    min-height: 0;
+    border-radius: 18px;
+  }
+  .auth-visual { min-height: 0; }
+  .auth-form { padding: clamp(14px, 4dvh, 24px) clamp(20px, 4vw, 42px); }
+  .auth-form :deep(h1) { margin-bottom: 12px; }
 }
 </style>

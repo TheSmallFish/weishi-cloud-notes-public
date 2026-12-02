@@ -1,13 +1,18 @@
 const FULL: string = '100%';
 const WIDE_BREAKPOINT: number = 760;
+const SHORT_WIDE_MIN_WIDTH: number = 560;
+const SHORT_WIDE_MAX_HEIGHT: number = 550;
+const SHORT_INSET: number = 12;
 const WIDE_MAX_WIDTH: number = 1180;
 const COMPACT_MAX_WIDTH: number = 520;
 const WIDE_INSET: number = 32;
 const FORM_MAX_WIDTH: number = 410;
-const MIN_WIDE_HERO_HEIGHT: number = 480;
+const MIN_WIDE_HERO_HEIGHT: number = 320;
 const MAX_WIDE_HERO_HEIGHT: number = 655;
 const MIN_COMPACT_HERO_HEIGHT: number = 210;
 const MAX_COMPACT_HERO_HEIGHT: number = 300;
+const COMPACT_HERO_HEIGHT_SHARE: number = 0.34;
+const COMPACT_HERO_WIDTH_SHARE: number = 0.66;
 
 @Component
 export struct AuthLayout {
@@ -15,15 +20,21 @@ export struct AuthLayout {
   @State viewportWidth: number = 0;
   @State viewportHeight: number = 0;
 
+  private isShortWide(): boolean {
+    return this.viewportWidth >= SHORT_WIDE_MIN_WIDTH && this.viewportHeight <= SHORT_WIDE_MAX_HEIGHT;
+  }
+
   private isWide(): boolean {
-    return this.viewportWidth >= WIDE_BREAKPOINT;
+    return this.viewportWidth >= WIDE_BREAKPOINT || this.isShortWide();
   }
 
   private heroHeight(): number {
     if (this.isWide()) {
-      return Math.min(MAX_WIDE_HERO_HEIGHT, Math.max(MIN_WIDE_HERO_HEIGHT, this.viewportHeight - WIDE_INSET * 2));
+      const inset = this.isShortWide() ? SHORT_INSET : WIDE_INSET;
+      return Math.min(MAX_WIDE_HERO_HEIGHT, Math.max(MIN_WIDE_HERO_HEIGHT, this.viewportHeight - inset * 2));
     }
-    return Math.min(MAX_COMPACT_HERO_HEIGHT, Math.max(MIN_COMPACT_HERO_HEIGHT, this.viewportWidth * 0.66));
+    return Math.min(MAX_COMPACT_HERO_HEIGHT, Math.max(MIN_COMPACT_HERO_HEIGHT,
+      this.viewportWidth * COMPACT_HERO_WIDTH_SHARE, this.viewportHeight * COMPACT_HERO_HEIGHT_SHARE));
   }
 
   @Builder
@@ -62,8 +73,8 @@ export struct AuthLayout {
         }
         .width(this.isWide() ? '46%' : FULL)
         .constraintSize({ minHeight: this.isWide() ? 0 : Math.max(0, this.viewportHeight - this.heroHeight()) })
-        .padding(this.isWide() ? 40 : 24)
-        .justifyContent(this.isWide() ? FlexAlign.Center : FlexAlign.Start)
+        .padding(this.isShortWide() ? 18 : this.isWide() ? 40 : 24)
+        .justifyContent(FlexAlign.Center)
         .foregroundColor($r('app.color.account_ink'))
         .backgroundColor($r('app.color.account_paper'))
       }
@@ -73,7 +84,7 @@ export struct AuthLayout {
       .clip(true)
     }
     .width(FULL).height(FULL)
-    .padding(this.isWide() ? WIDE_INSET : 0)
+    .padding(this.isShortWide() ? SHORT_INSET : this.isWide() ? WIDE_INSET : 0)
     .align(this.isWide() ? Alignment.Center : Alignment.Top)
     .scrollBar(BarState.Auto)
     .linearGradient({ angle: 145, colors: [['#EDF5FB', 0], ['#D9E7F3', 1]] })

@@ -109,7 +109,7 @@ async function copyAccount() {
   width: clamp(48px, 6vw, 72px); aspect-ratio: 1;
   background: var(--navy); color: white; border-radius: 16px; font-size: 24px; font-weight: 700;
 }
-.settings-grid { display: grid; gap: 16px; grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: start; }
+.settings-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); align-items: start; }
 .settings-group { background: var(--paper); padding: 14px clamp(12px, 2vw, 22px); }
 .settings-group h2, .settings-action, .settings-help summary {
   display: flex; align-items: center; gap: 9px;
@@ -133,7 +133,4 @@ async function copyAccount() {
 .settings-help p, .settings-phone { padding: 0 4px 10px; }
 .settings-phone .controls { margin-top: 10px; }
 .settings-logout, .settings-logout svg { color: var(--error-text); }
-@media (max-width: 900px) {
-  .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; }
-}
 </style>

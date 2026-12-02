@@ -5,6 +5,7 @@
   --workspace-shadow: 0 3px 12px #1527460c;
   --dashboard-gap: clamp(12px, 1.5vw, 20px);
   --shell-width: clamp(175px, 15vw, 230px);
+  --shell-header-height: 61px;
 }
 
 .sr-only {
@@ -24,7 +25,7 @@
 .shell-main { min-width: 0; }
 .shell-nav {
   position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 34px;
-  padding: 28px 16px; align-self: start;
+  padding: 28px 16px; align-self: start; overflow-y: auto;
   color: #f0f6ff; background: linear-gradient(162deg, #172f55, #102442 72%);
 }
 .shell-brand { display: flex; align-items: center; gap: 10px; padding-inline: 6px; }
@@ -45,17 +46,19 @@
 .shell-tabs button[aria-current="page"] { font-weight: 650; box-shadow: inset 3px 0 #84b5ff; }
 .shell-top {
   position: sticky; inset-block-start: 0; z-index: 2;
-  height: 61px; padding-inline: clamp(16px, 3vw, 42px); background: #fff;
+  height: var(--shell-header-height); padding-inline: clamp(16px, 3vw, 42px); background: #fff;
   font-weight: 650; color: var(--navy);
 }
-.shell-profile { display: flex; align-items: center; gap: 11px; }
+.shell-top > span { flex-shrink: 0; white-space: nowrap; }
+.shell-profile { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.shell-profile > div { min-width: 0; }
 .shell-profile strong, .shell-profile small { display: block; line-height: 1.3; }
 .shell-profile strong { font-size: 13px; max-width: 11rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shell-profile small { color: var(--muted); font-weight: 400; font-size: 11px; }
 .shell-profile button { display: grid; place-items: center; min-width: 40px; min-height: 40px; margin-left: 3px; }
 .shell-profile button:hover { background: var(--sky); }
 .shell-avatar {
-  display: grid; place-items: center; width: 34px; height: 34px;
+  display: grid; place-items: center; flex-shrink: 0; width: 34px; height: 34px;
   border-radius: 50%; background: #e6eefc; color: #214e97; font-size: 14px;
 }
 .shell .workspace-body {
@@ -85,7 +88,7 @@
 }
 .work-banner__copy { min-width: 0; }
 .work-banner h1 { font-size: clamp(29px, 3.2vw, 45px); letter-spacing: .035em; }
-.work-banner__greeting { margin-top: 5px; color: #e2eaff; font-size: 15px; }
+.work-banner__greeting { margin-top: 5px; color: #e2eaff; font-size: 15px; overflow-wrap: anywhere; }
 .work-banner__button {
   display: inline-flex; align-items: center; justify-content: center; gap: 10px; margin-top: 17px;
   min-height: 38px; padding: 7px 12px; border: 1px solid #ffffff5e; border-radius: 8px;
@@ -114,7 +117,10 @@
 .work-icon[data-tone="teal"] { color: #156762; background: #e2f5f0; }
 .work-icon[data-tone="amber"] { color: #8a5418; background: #fff2dc; }
 .work-icon[data-tone="indigo"] { color: #5b4ab3; background: #eeeaff; }
-.work-columns { display: grid; grid-template-columns: minmax(0, 1.24fr) minmax(0, 1fr); gap: var(--dashboard-gap); align-items: start; }
+.work-columns {
+  display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: var(--dashboard-gap); align-items: start;
+}
 .work-panel { padding: clamp(13px, 1.55vw, 22px); }
 .work-panel__header {
   min-height: 29px; display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 9px;
@@ -184,6 +190,7 @@
 .lab-context p:last-child { margin-top: 5px; }
 .lab-context__tags { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
 .lab-return { min-height: 35px; justify-self: start; padding-inline: 9px; }
+.page:not(.embedded) .lab-preview-heading { scroll-margin-top: calc(var(--shell-header-height) + 12px); }
 .lab-space .lab-card--target { border-color: #82a8e5; background: #f6faff; }
 
 .work-mobile-switch, .work-mobile-links { display: flex; align-items: stretch; gap: 5px; }
@@ -203,11 +210,11 @@
 .campus-photo[data-scene='teacher'] { --photo-focus: 50% 38%; }
 
 @media (max-width: 1100px) {
-  .work-columns { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
   .work-stat__arrow { display: none; }
 }
 @media (max-width: 800px) {
-  .shell { display: block; padding-bottom: 68px; }
+  :root { --shell-header-height: 53px; }
+  .shell { display: block; padding-bottom: calc(63px + max(5px, env(safe-area-inset-bottom))); }
   .page.embedded .shell { padding-bottom: 0; }
   .shell-nav {
     position: fixed; z-index: 3; inset: auto 0 0; height: auto; padding: 4px 8px max(5px, env(safe-area-inset-bottom));
@@ -222,8 +229,6 @@
   .shell-tabs button[aria-current="page"], .shell-tabs button:hover {
     color: #1e51a0; box-shadow: none; background: #edf4ff;
   }
-  .shell-top { height: 53px; }
-  .work-columns { grid-template-columns: minmax(0, 1fr); }
   .work-summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .work-stat__arrow { display: block; }
 }
@@ -232,7 +237,7 @@
   .work-banner .campus-photo__content { min-height: 138px; padding: 17px 16px 22px; }
   .work-banner__date { margin-bottom: 4px; font-size: 11px; }
   .work-banner h1 { font-size: 26px; }
-  .work-banner__greeting { margin-top: 2px; font-size: 12px; overflow-wrap: anywhere; }
+  .work-banner__greeting { margin-top: 2px; font-size: 12px; }
   .work-banner__button { display: none; }
   .shell-profile .workspace-sign-out { display: none; }
   .campus-photo--banner img { width: 100%; mask-image: none; }

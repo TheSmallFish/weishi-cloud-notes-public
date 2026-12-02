@@ -372,7 +372,7 @@ struct Index {
       this.ErrorLine()
     }
     .width(FULL_WIDTH)
-    .padding(PANEL_PADDING)
+    .padding(this.workspace === WorkspacePage.Profile ? { top: FORM_SPACING, bottom: FORM_SPACING } : PANEL_PADDING)
     .alignItems(HorizontalAlign.Start)
   }
 
@@ -415,14 +415,15 @@ struct Index {
 
   @Builder
   WorkspaceNavigation() {
-    Row({ space: FORM_SPACING }) {
-      this.NavigationButton($r('app.string.workspace_dashboard'), WorkspacePage.Home)
-      if (this.role !== Role.Admin) {
-        this.NavigationButton($r('app.string.workspace_course'), WorkspacePage.Feature)
-      }
-      this.NavigationButton($r('app.string.workspace_profile'), WorkspacePage.Profile)
-    }.width(FULL_WIDTH).constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
-      .padding(FORM_SPACING).backgroundColor($r('app.color.account_paper'))
+    Column() {
+      Row({ space: FORM_SPACING }) {
+        this.NavigationButton($r('app.string.workspace_dashboard'), WorkspacePage.Home)
+        if (this.role !== Role.Admin) {
+          this.NavigationButton($r('app.string.workspace_course'), WorkspacePage.Feature)
+        }
+        this.NavigationButton($r('app.string.workspace_profile'), WorkspacePage.Profile)
+      }.width(FULL_WIDTH).constraintSize({ maxWidth: CONTENT_MAX_WIDTH }).padding(FORM_SPACING)
+    }.width(FULL_WIDTH).backgroundColor($r('app.color.account_paper'))
   }
 
   @Builder

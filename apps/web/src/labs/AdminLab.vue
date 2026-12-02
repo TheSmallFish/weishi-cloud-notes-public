@@ -204,7 +204,7 @@ onMounted(async () => {
 </template>
 
 <style scoped>
-.import-layout { display: grid; grid-template-columns: minmax(0, 1.14fr) minmax(0, 1fr); gap: var(--dashboard-gap); align-items: start; }
+.import-layout { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: var(--dashboard-gap); align-items: start; }
 .import-form { margin: 0; padding: clamp(13px, 1.55vw, 22px); }
 .import-form h2 { display: flex; align-items: center; gap: 9px; }
 .import-form h2 svg, .import-history__row > svg { color: var(--accent); }
@@ -216,5 +216,5 @@ onMounted(async () => {
 .import-history__row small { display: block; color: var(--muted); overflow-wrap: anywhere; }
 .import-history__row [data-error='true'] { color: var(--error-text); background: var(--error-bg); }
 .import-history__more { margin-top: 10px; }
-@media (max-width: 760px) { .import-layout { grid-template-columns: minmax(0,1fr); } .import-history__list { max-height: 218px; } }
+@media (max-width: 760px) { .import-history__list { max-height: 218px; } }
 </style>
