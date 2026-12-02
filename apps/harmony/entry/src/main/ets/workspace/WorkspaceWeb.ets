@@ -9,6 +9,9 @@ import { NoticeTimer } from './NoticeTimer';
 
 const WIDTH: string = '100%';
 const DOWNLOAD_TIMEOUT_MS: number = 15000;
+// Response buffer cap for HttpRequest.request at the app's compatible SDK level.
+const DOWNLOAD_BUFFER_BYTES: number = 50 * 1024 * 1024;
+const SESSION_EXPIRED_PATH: string = '/workspace?embedded=1&native_action=session-expired';
 const DISPOSITION_NAME: string = "filename*=UTF-8''";
 
 function exportAddress(address: string): boolean {
@@ -33,6 +36,7 @@ export struct WorkspaceWeb {
   @Prop address: string = '';
   @Prop query: string = '';
   @Prop token: string = '';
+  onExpired: () => void = () => {};
   @State message: Resource | null = null;
   @State feedbackError: boolean = false;
   private noticeTimer: NoticeTimer = new NoticeTimer();
@@ -70,11 +74,15 @@ export struct WorkspaceWeb {
     try {
       const response = await request.request(address, {
         method: http.RequestMethod.GET, header: { 'Authorization': 'Bearer ' + this.token },
-        expectDataType: http.HttpDataType.ARRAY_BUFFER, usingCache: false,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER, usingCache: false, maxLimit: DOWNLOAD_BUFFER_BYTES,
         connectTimeout: DOWNLOAD_TIMEOUT_MS, readTimeout: DOWNLOAD_TIMEOUT_MS
       });
+      if (response.responseCode === http.ResponseCode.UNAUTHORIZED) {
+        this.onExpired();
+        return;
+      }
       if (response.responseCode !== http.ResponseCode.OK || !(response.result instanceof ArrayBuffer)) {
-        const denied = response.responseCode === 401 || response.responseCode === 403;
+        const denied = response.responseCode === http.ResponseCode.FORBIDDEN;
         this.showFeedback(denied ? $r('app.string.workspace_file_denied') : $r('app.string.workspace_file_failed'), true);
         return;
       }
@@ -139,14 +147,31 @@ export struct WorkspaceWeb {
         .onErrorReceive((event) => {
           if (event.request.isMainFrame()) this.showFeedback($r('app.string.connection_failed'), true);
         })
+        .onHttpErrorReceive((event) => {
+          if (!event.request.isMainFrame()) return;
+          const origin = normalizeApiOrigin(this.address);
+          const address = event.request.getRequestUrl().split('?')[0];
+          if (origin === undefined || address !== origin + '/workspace') return;
+          if (event.response.getResponseCode() === http.ResponseCode.UNAUTHORIZED) {
+            this.onExpired();
+          } else {
+            this.showFeedback($r('app.string.request_failed'), true);
+          }
+        })
         .onLoadIntercept((event) => {
           const target = event.data.getRequestUrl();
           const origin = normalizeApiOrigin(this.address);
           if (!this.started && target.endsWith('/workspace-loader.html')) return false;
           if (origin === undefined || !target.startsWith(origin + '/')) return true;
-          if (event.data.isMainFrame() && target.startsWith(origin + '/api/labs/') && exportAddress(target)) {
-            this.saveFile(target);
-            return true;
+          if (event.data.isMainFrame()) {
+            if (target === origin + SESSION_EXPIRED_PATH) {
+              this.onExpired();
+              return true;
+            }
+            if (target.startsWith(origin + '/api/labs/') && exportAddress(target)) {
+              this.saveFile(target);
+              return true;
+            }
           }
           return false;
         })

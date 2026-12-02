@@ -20,7 +20,7 @@ defineEmits(['open'])
     </span>
     <span class="work-item__detail" :class="{ 'work-item__detail--overdue': item.overdue }">
       <template v-if="item.kind === 'meeting'">{{ item.label }}</template>
-      <template v-else-if="item.count">{{ item.count }} {{ item.kind === 'review' ? '份待批' : '条待处理' }}</template>
+      <template v-else-if="item.count">{{ item.count }} {{ item.kind === 'review' ? '份待批' : item.kind === 'overdue-return' ? '份逾期' : '条待处理' }}</template>
       <template v-else-if="item.at">{{ item.overdue ? '已截止' : deadlineLabel(item.at) }}</template>
       <template v-else>{{ itemTypes[item.kind].label }}</template>
     </span>

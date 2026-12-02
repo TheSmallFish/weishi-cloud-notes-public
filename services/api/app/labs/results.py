@@ -28,17 +28,18 @@ pdfmetrics.registerFont(UnicodeCIDFont(PDF_FONT))
 
 def report_queue(db, task):
     reports = db.execute(
-        select(Report, Account.display_name).join(Account, Account.id == Report.student_id)
+        select(Report, Account.display_name, ReportVersion).join(Account, Account.id == Report.student_id)
+        .join(ReportVersion, (ReportVersion.report_id == Report.id) &
+              (ReportVersion.number == Report.active_number))
         .where(Report.task_id == task.id, Report.active_number > 0).order_by(Report.id)
     )
+    now = utc_now()
     result = []
-    for report, student in reports:
-        row = db.scalar(select(ReportVersion).where(
-            ReportVersion.report_id == report.id, ReportVersion.number == report.active_number,
-        ))
+    for report, student, row in reports:
         result.append({"student": student, "student_id": report.student_id, "state": report.state,
                        **receipt(row), "return_due": timestamp(report.return_due),
-                       "return_overdue": report.return_due is not None and utc_now() >= report.return_due})
+                       "return_overdue": report.state == "returned" and report.return_due is not None
+                       and now >= report.return_due})
     return result
 
 
@@ -83,9 +84,14 @@ def task_detail(db, actor, task_id):
 
 def progress(db, actor, task_id, scope="all"):
     task, course, teacher, _, _ = task_scope(db, actor, task_id)
-    query = (select(Participation, Account, CourseMember.left_at)
+    query = (select(Participation, Account, CourseMember.left_at, Report.state, Review.score, QuizAttempt)
              .join(Account, Account.id == Participation.student_id)
              .join(CourseMember, (CourseMember.account_id == Account.id) & (CourseMember.course_id == course.id))
+             .outerjoin(Report, (Report.task_id == task.id) & (Report.student_id == Account.id))
+             .outerjoin(ReportVersion, (ReportVersion.report_id == Report.id) &
+                        (ReportVersion.number == Report.active_number) & (Report.state == "graded"))
+             .outerjoin(Review, (Review.version_id == ReportVersion.id) & Review.published_at.is_not(None))
+             .outerjoin(QuizAttempt, (QuizAttempt.task_id == task.id) & (QuizAttempt.student_id == Account.id))
              .where(Participation.task_id == task.id).order_by(Account.personnel_id))
     if not teacher:
         query = query.where(Participation.student_id == actor.id)
@@ -95,28 +101,28 @@ def progress(db, actor, task_id, scope="all"):
         query = query.where(CourseMember.left_at.is_not(None))
     meetings = list(db.scalars(select(ClassMeeting).where(ClassMeeting.task_id == task.id)))
     quiz = db.get(Quiz, task.id)
+    participants = db.execute(query).all()
+    checkins = {}
+    if meetings and participants:
+        checkins = {(item.meeting_id, item.student_id): item for item in db.scalars(
+            select(Checkin).join(ClassMeeting, ClassMeeting.id == Checkin.meeting_id)
+            .where(ClassMeeting.task_id == task.id, Checkin.student_id.in_([row.Account.id for row in participants]))
+        )}
     rows = []
-    for assignment, student, left_at in db.execute(query):
-        report = find_report(db, task.id, student.id)
-        score = None
-        state = report.state if report else ("exempt" if assignment.exempt else "missing")
-        if report and report.state == "graded":
-            version = db.scalar(select(ReportVersion).where(ReportVersion.report_id == report.id,
-                                                            ReportVersion.number == report.active_number))
-            review = db.get(Review, version.id)
-            if review and review.published_at is not None:
-                score = review.score
-        attempt = db.get(QuizAttempt, (task.id, student.id)) if quiz else None
-        result = quiz_view(quiz, attempt, teacher) if quiz else None
-        quiz_score = attempt.score if teacher and attempt and attempt.submitted_at else result["score"] if result else None
+    for assignment, student, left_at, report_state, score, attempt in participants:
+        state = report_state or ("exempt" if assignment.exempt else "missing")
+        submitted = attempt is not None and attempt.submitted_at is not None
+        quiz_score = None
+        if submitted:
+            quiz_score = attempt.score if teacher else quiz_view(quiz, attempt, False)["score"]
         attendance = [
             {"label": meeting.label,
-             "status": attendance_status(db.get(Checkin, (meeting.id, student.id)), meeting)}
+             "status": attendance_status(checkins.get((meeting.id, student.id)), meeting)}
             for meeting in meetings if meeting.students is None or student.id in meeting.students
         ]
         rows.append({"student": student.display_name, "personnel_id": student.personnel_id, "historical": left_at is not None,
                      "exempt": assignment.exempt, "state": state, "score": score,
-                     "quiz_submitted": result["submitted_at"] is not None if result else False, "quiz_score": quiz_score,
+                     "quiz_submitted": submitted, "quiz_score": quiz_score,
                      "attendance": attendance})
     grades = [row["score"] for row in rows if row["score"] is not None]
     counts = {state: sum(row["state"] == state for row in rows)

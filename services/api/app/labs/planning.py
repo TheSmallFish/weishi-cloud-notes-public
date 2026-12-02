@@ -1,4 +1,5 @@
 
+from pydantic import ValidationError
 from sqlalchemy import and_, delete, select
 from sqlalchemy.orm import defer
 
@@ -9,6 +10,7 @@ from ..courses.service import generate_join_code
 from .access import utc_now, active_course, active_member, course_scope, effective_deadline, fail, has_role, require_role, task_scope, timestamp, utc
 from .events import active_students, assign, event, notify, set_membership, task_students
 from .models import ClassMeeting, Material, Notice, Participation, Report, StudentRequest, Task, TeachingEvent, Template
+from .schemas import Definition, TaskInput
 
 
 def template_view(template):
@@ -250,14 +252,19 @@ def delete_draft_task(db, actor, task_id):
     db.delete(task)
 
 
-def batch_tasks(db, actor, body):
-    from .schemas import Definition, TaskInput
+def stored_definition(raw):
+    try:
+        return Definition.model_validate(raw)
+    except ValidationError:
+        fail("INVALID_DEFINITION", 422)
 
+
+def batch_tasks(db, actor, body):
     template = db.get(Template, body.template_id)
     if template is None:
         fail("NOT_FOUND", 404)
     data = TaskInput(title=template.title, detail=template.detail, due_at=body.due_at,
-                     definition=Definition.model_validate(template.definition))
+                     definition=stored_definition(template.definition))
     return [save_task(db, actor, course_id, data) for course_id in sorted(body.course_ids)]
 
 
@@ -268,6 +275,7 @@ def publish_task(db, actor, task_id):
         return task_view(task)
     if task.status != "draft" or utc_now() >= task.due_at:
         fail("TASK_LOCKED")
+    stored_definition(task.definition)
     active = active_students(db, course.id)
     students = active if task.selected_students is None else [student for student in active if student in task.selected_students]
     if task.selected_students is not None and not students:

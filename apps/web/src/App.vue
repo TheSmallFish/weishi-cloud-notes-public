@@ -15,10 +15,19 @@ import CoursesWorkspace from './courses/CoursesWorkspace.vue'
 import PeopleWorkspace from './accounts/PeopleWorkspace.vue'
 import { roles, useAccount } from './accounts/useAccount.js'
 
+const query = new URLSearchParams(location.search)
+const embedded = query.get('embedded') === '1'
+
+function notifyNativeSessionExpired() {
+  if (embedded && location.pathname === '/workspace' && query.get('native_action') !== 'session-expired') {
+    location.replace('/workspace?embedded=1&native_action=session-expired')
+  }
+}
+
 const {
   account, role, busy, message, page, signIn, updatePassword, signOut, selectRole,
   beginPasswordChange, cancelPasswordChange, showRolePicker, expireSession, savePhone,
-} = useAccount()
+} = useAccount(notifyNativeSessionExpired)
 const loginName = ref('')
 const password = ref('')
 const current = ref('')
@@ -27,8 +36,6 @@ const repeated = ref('')
 const visible = ref(false)
 const help = ref(false)
 const validation = ref('')
-const query = new URLSearchParams(location.search)
-const embedded = query.get('embedded') === '1'
 const launching = ref(!embedded)
 const requestedCourse = Number(query.get('course')) || null
 const requestedSection = query.get('section')
@@ -84,7 +91,7 @@ function navigate(section) {
 function openWork(item) {
   labBack.value = 'dashboard'
   courseOptions.value = item.courses
-  labSelection.value = { mode: 'course', course: item.course_id, task: item.task_id, tab: item.tab, meeting: item.meeting_id }
+  labSelection.value = { mode: 'course', course: item.course_id, task: item.task_id, tab: item.tab, meeting: item.meeting_id, reviewFilter: item.review_filter }
   workspaceTab.value = 'lab'
   window.scrollTo(0, 0)
 }

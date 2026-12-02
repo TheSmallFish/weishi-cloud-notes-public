@@ -409,7 +409,10 @@ struct Index {
       Text($r('app.string.EntryAbility_label')).fontSize(17).fontWeight(FontWeight.Medium)
     }.width(FULL_WIDTH).padding(FORM_SPACING).backgroundColor($r('app.color.account_paper'))
     Column() {
-      WorkspaceWeb({ address: this.apiOrigin, query: this.workspaceQuery, token: this.token })
+      WorkspaceWeb({
+        address: this.apiOrigin, query: this.workspaceQuery, token: this.token,
+        onExpired: () => { this.workspaceExpired(); }
+      })
     }.width(FULL_WIDTH).layoutWeight(1)
   }
 
@@ -459,7 +462,10 @@ struct Index {
     }.width(FULL_WIDTH).height(FIELD_HEIGHT).padding({ left: FORM_SPACING, right: FORM_SPACING })
       .backgroundColor($r('app.color.account_paper'))
     Column() {
-      WorkspaceWeb({ address: this.apiOrigin, query: 'embedded=1&section=dashboard&role=' + this.role, token: this.token })
+      WorkspaceWeb({
+        address: this.apiOrigin, query: 'embedded=1&section=dashboard&role=' + this.role, token: this.token,
+        onExpired: () => { this.workspaceExpired(); }
+      })
     }.width(FULL_WIDTH).layoutWeight(1)
     this.WorkspaceNavigation()
   }

@@ -129,13 +129,13 @@ function submit() {
           <p v-for="item in entry.data.mode === 'pdf' ? [] : task.definition.sections" :key="item.key">{{ item.label }} · {{ entry.data.sections[item.key] }}</p>
         </div>
       </div>
-      <div class="controls"><button class="secondary" @click="reconcile(false)">载入服务端草稿</button>
-        <button class="primary lab-inline" @click="reconcile(true)">继续编辑本机草稿</button></div>
+      <div class="controls"><button class="secondary" :disabled="busy" @click="reconcile(false)">载入服务端草稿</button>
+        <button class="primary lab-inline" :disabled="busy" @click="reconcile(true)">继续编辑本机草稿</button></div>
     </section>
     <h3>正式版本与回执</h3>
     <p v-if="!task.versions.length" class="lab-note">暂无正式版本。</p>
     <div class="scroll-region lab-chips" tabindex="0" aria-label="报告版本">
-      <button v-for="item in task.versions" :key="item.id" class="secondary" @click="emit('version', item.id)">
+      <button v-for="item in task.versions" :key="item.id" class="secondary" :disabled="busy" @click="emit('version', item.id)">
         版本 {{ item.number }} · {{ at(item.submitted_at) }}
       </button>
     </div>
@@ -168,11 +168,11 @@ function submit() {
           <textarea v-model="draft.sections[item.key]" rows="3" :disabled="busy"></textarea>
         </label>
       </div>
-      <label class="lab-check"><input v-model="draft.include_record" type="checkbox">引用已保存原始读数和步骤</label>
+      <label class="lab-check"><input v-model="draft.include_record" type="checkbox" :disabled="busy">引用已保存原始读数和步骤</label>
       <fieldset v-if="task.images.length">
         <legend>引用现场照片</legend>
         <label v-for="image in task.images" :key="image.id" class="lab-check">
-          <input v-model="draft.file_ids" type="checkbox" :value="image.id">{{ image.name }}
+          <input v-model="draft.file_ids" type="checkbox" :value="image.id" :disabled="busy">{{ image.name }}
         </label>
       </fieldset>
       <div class="controls">

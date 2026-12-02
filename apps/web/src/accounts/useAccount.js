@@ -19,7 +19,7 @@ export const roles = {
   admin: { label: '管理员', title: '教学数据管理' },
 }
 
-export function useAccount() {
+export function useAccount(onExpired = () => {}) {
   const account = ref(null)
   const role = ref(null)
   const changeRequested = ref(false)
@@ -43,6 +43,7 @@ export function useAccount() {
     if (error.code === 'SESSION_EXPIRED') {
       setAccount(null)
       changeRequested.value = false
+      onExpired()
     }
     if (error.code === 'PASSWORD_TOO_SHORT') {
       message.value = '新密码至少需要 ' + error.detail.min_length + ' 个字符。'
@@ -72,7 +73,8 @@ export function useAccount() {
     try {
       setAccount(await auth.current())
     } catch (error) {
-      if (error.code !== 'SESSION_EXPIRED') showError(error)
+      if (error.code === 'SESSION_EXPIRED') onExpired()
+      else showError(error)
     } finally {
       loading.value = false
     }

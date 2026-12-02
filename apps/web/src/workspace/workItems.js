@@ -6,6 +6,7 @@ export const itemTypes = {
   report: { label: '待交报告', action: '写报告', icon: FilePenLine, tone: 'indigo' },
   revision: { label: '待修订', action: '去修订', icon: ClipboardPenLine, tone: 'amber' },
   review: { label: '待批阅', action: '去批阅', icon: ClipboardCheck, tone: 'blue' },
+  'overdue-return': { label: '重交逾期', action: '查看逾期报告', icon: ClipboardPenLine, tone: 'amber' },
   requests: { label: '待处理申请', action: '处理申请', icon: Files, tone: 'amber' },
   draft: { label: '实验草稿', action: '编辑草稿', icon: FilePenLine, tone: 'indigo' },
   meeting: { label: '实验课次', action: '查看课次', icon: CalendarDays, tone: 'teal' },
