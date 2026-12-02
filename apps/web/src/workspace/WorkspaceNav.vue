@@ -25,7 +25,7 @@ const items = computed(() => [
   <aside class="shell-nav">
     <WorkspaceBrand />
     <nav class="shell-tabs" aria-label="工作区导航">
-      <button v-for="item in items" :key="item.id" type="button" :aria-label="item.name"
+      <button v-for="item in items" :key="item.id" type="button" :aria-label="item.name" :title="item.name"
         :aria-current="active === item.id ? 'page' : undefined" @click="emit('navigate', item.id)">
         <component :is="item.icon" :size="19" aria-hidden="true" />
         <span class="shell-tabs__label">{{ item.name }}</span>

@@ -3,13 +3,13 @@ import PagedList from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import { useNotice } from '../workspace/useNotice.js'
-import { computed, nextTick, onMounted, ref } from 'vue'
+import { computed, nextTick, ref, watch } from 'vue'
 import { Archive, BookOpen, CirclePlus, Search } from 'lucide-vue-next'
 import SectionTabs from '../workspace/SectionTabs.vue'
 import { at, lab, operationKey } from '../labs/labApi.js'
 import { courses } from '../api/courses.js'
 
-const props = defineProps({ role: { type: String, required: true } })
+const props = defineProps({ role: { type: String, required: true }, active: Boolean })
 const emit = defineEmits(['session-expired', 'open'])
 const modeLabels = { open: '开放选课', code: '课程码加入', closed: '暂不开放' }
 const messages = {
@@ -125,7 +125,7 @@ function removeCourse(course) {
   })
 }
 
-onMounted(() => run(refresh))
+watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate: true })
 </script>
 
 <template>

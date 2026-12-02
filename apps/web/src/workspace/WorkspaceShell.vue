@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, onUnmounted, shallowRef } from 'vue'
+import { computed, nextTick, onMounted, onUnmounted, shallowRef } from 'vue'
 import { LogOut } from 'lucide-vue-next'
 import AccountSettings from '../accounts/AccountSettings.vue'
 import { roles } from '../accounts/useAccount.js'
@@ -12,7 +12,7 @@ import AdminDashboard from './AdminDashboard.vue'
 import WorkDashboard from './WorkDashboard.vue'
 import WorkspaceBrand from './WorkspaceBrand.vue'
 import WorkspaceNav from './WorkspaceNav.vue'
-import { embeddedWorkspace, workspaceQuery } from './nativeWorkspace.js'
+import { embeddedWorkspace, nativeDesktopWorkspace, workspaceQuery } from './nativeWorkspace.js'
 
 const props = defineProps({ account: Object, role: String, busy: Boolean, savePhone: Function, message: String })
 const emit = defineEmits(['expired', 'password', 'switch-role', 'logout', 'dismiss'])
@@ -37,6 +37,9 @@ const view = shallowRef(firstView)
 const courseOptions = shallowRef([])
 const historyOwner = performance.timeOrigin + performance.now()
 let depth = 0
+let courseScrollTop = 0
+const coursesActive = computed(() => view.value.tab === 'courses')
+const coursesInBackground = computed(() => view.value.tab === 'lab' && view.value.from === 'courses')
 const activeTab = computed(() => view.value.tab === 'lab' ? 'courses' : view.value.tab)
 const pageTitle = computed(() => ({
   dashboard: '工作台', courses: props.role === 'teacher' ? '教学课程' : '我的课程',
@@ -45,8 +48,9 @@ const pageTitle = computed(() => ({
 const labKey = computed(() => JSON.stringify(view.value))
 
 function display(destination) {
+  const top = destination.tab === 'courses' && coursesInBackground.value ? courseScrollTop : 0
   view.value = destination
-  window.scrollTo(0, 0)
+  nextTick(() => window.scrollTo(0, top))
 }
 function restore(event) {
   if (event.state?.workspaceOwner === historyOwner) {
@@ -80,6 +84,7 @@ function navigate(tab) {
   else open({ tab })
 }
 function enterCourse({ id, courses }) {
+  courseScrollTop = window.scrollY
   courseOptions.value = courses
   open({ tab: 'lab', from: 'courses', selection: { mode: 'course', course: id } })
 }
@@ -107,7 +112,7 @@ onUnmounted(() => window.removeEventListener('popstate', restore))
 </script>
 
 <template>
-  <section class="workspace shell">
+  <section class="workspace shell" :class="nativeDesktopWorkspace ? 'shell--desktop' : 'shell--adaptive'">
     <WorkspaceNav :role="role" :active="activeTab" @navigate="navigate" />
     <div class="shell-main">
       <header class="workspace-header shell-top">
@@ -123,6 +128,8 @@ onUnmounted(() => window.removeEventListener('popstate', restore))
         </div>
       </header>
       <div class="workspace-body">
+        <CoursesWorkspace v-if="coursesActive || coursesInBackground" v-show="coursesActive" :role="role" :active="coursesActive"
+          @session-expired="emit('expired')" @open="enterCourse" />
         <template v-if="view.tab === 'dashboard'">
           <AdminDashboard v-if="role === 'admin'" :user="account.display_name"
             @people="openPeople" @imports="openImports" @expired="emit('expired')" />
@@ -131,14 +138,12 @@ onUnmounted(() => window.removeEventListener('popstate', restore))
         </template>
         <PeopleWorkspace v-else-if="view.tab === 'people'" :key="view.filter" :initial-role="view.filter"
           :own-login="account.login_name" @session-expired="emit('expired')" />
-        <CoursesWorkspace v-else-if="view.tab === 'courses'" :role="role"
-          @session-expired="emit('expired')" @open="enterCourse" />
         <LabHub v-else-if="view.tab === 'lab' || view.tab === 'notices'" :key="labKey" :login="account.login_name"
           :selection="view.selection" :courses="courseOptions"
           :back-label="view.from === 'dashboard' ? '返回工作台' : '返回课程列表'"
           @back="backFromDetails" @expired="emit('expired')" />
         <AdminLab v-else-if="view.tab === 'admin-lab'" :key="view.batch" :initial-batch="view.batch" @expired="emit('expired')" />
-        <template v-else>
+        <template v-else-if="view.tab === 'account'">
           <AccountSettings :account="account" :role="role" :busy="busy" :save-phone="savePhone"
             @password="emit('password')" @switch-role="emit('switch-role')" @logout="emit('logout')" />
           <FeedbackMessage :message="message" kind="error" @dismiss="emit('dismiss')" />

@@ -553,6 +553,14 @@
       "value": "打开实验工作区"
     },
     {
+      "name": "workspace_loading",
+      "value": "正在打开工作区…"
+    },
+    {
+      "name": "workspace_retry",
+      "value": "重新连接"
+    },
+    {
       "name": "workspace_file_loading",
       "value": "正在准备导出文件…"
     },

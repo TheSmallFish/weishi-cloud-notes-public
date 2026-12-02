@@ -1,6 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { camera, cameraPicker } from '@kit.CameraKit';
-import { pasteboard } from '@kit.BasicServicesKit';
+import { deviceInfo, pasteboard } from '@kit.BasicServicesKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
 import { webview } from '@kit.ArkWeb';
@@ -10,6 +10,7 @@ import { NoticeTimer } from './NoticeTimer';
 
 const WIDTH: string = '100%';
 const WORKSPACE_PATH: string = '/workspace';
+const DESKTOP_QUERY: string = deviceInfo.deviceType === deviceInfo.DeviceTypes.TYPE_2IN1 ? '&device=desktop' : '';
 const ACCOUNT_ACTION_QUERY: string = '?embedded=1&native_action=';
 const FEEDBACK_INSET: number = 12;
 const FEEDBACK_TOP: number = 64;
@@ -51,10 +52,10 @@ export struct WorkspaceWeb {
   onAccountAction: (action: WorkspaceAccountAction) => void = () => {};
   @State message: Resource | null = null;
   @State feedbackError: boolean = false;
+  @State workspaceLoaded: boolean = false;
+  @State loadError: Resource | null = null;
   private noticeTimer: NoticeTimer = new NoticeTimer();
   private exporting: boolean = false;
-  private started: boolean = false;
-  private workspaceLoaded: boolean = false;
 
   aboutToAppear(): void {
     this.noticeTimer.start();
@@ -74,6 +75,26 @@ export struct WorkspaceWeb {
     this.message = text;
     this.feedbackError = error;
     if (!error) this.noticeTimer.schedule(() => { this.message = null; });
+  }
+
+  private loadWorkspace(): void {
+    this.loadError = null;
+    const origin = normalizeApiOrigin(this.address);
+    if (origin === undefined) {
+      this.loadError = $r('app.string.connection_failed');
+      return;
+    }
+    try {
+      this.controller.loadUrl(origin + WORKSPACE_PATH + '?' + this.query + DESKTOP_QUERY,
+        [{ headerKey: 'Authorization', headerValue: 'Bearer ' + this.token }]);
+    } catch {
+      this.loadError = $r('app.string.connection_failed');
+    }
+  }
+
+  private showPageError(text: Resource): void {
+    if (this.workspaceLoaded) this.showFeedback(text, true);
+    else this.loadError = text;
   }
 
   private handleAccountAction(action: string): void {
@@ -161,23 +182,20 @@ export struct WorkspaceWeb {
 
   build() {
     Stack({ alignContent: Alignment.Top }) {
-      Web({ src: $rawfile('workspace-loader.html'), controller: this.controller })
+      Web({ src: '', controller: this.controller })
         .width(WIDTH).height(WIDTH)
         .javaScriptAccess(true).domStorageAccess(true)
+        .onControllerAttached(() => { this.loadWorkspace(); })
         .onPageEnd((event) => {
           const origin = normalizeApiOrigin(this.address);
-          if (origin === undefined) return;
-          if (!this.started && event.url.endsWith('/workspace-loader.html')) {
-            this.started = true;
-            this.controller.loadUrl(origin + WORKSPACE_PATH + '?' + this.query,
-              [{ headerKey: 'Authorization', headerValue: 'Bearer ' + this.token }]);
-          } else if (!this.workspaceLoaded && event.url.split('?')[0] === origin + WORKSPACE_PATH) {
+          if (origin !== undefined && !this.workspaceLoaded && this.loadError === null &&
+            event.url.split('?')[0] === origin + WORKSPACE_PATH) {
             this.workspaceLoaded = true;
             this.controller.clearHistory();
           }
         })
         .onErrorReceive((event) => {
-          if (event.request.isMainFrame()) this.showFeedback($r('app.string.connection_failed'), true);
+          if (event.request.isMainFrame()) this.showPageError($r('app.string.connection_failed'));
         })
         .onHttpErrorReceive((event) => {
           if (!event.request.isMainFrame()) return;
@@ -186,13 +204,12 @@ export struct WorkspaceWeb {
           if (event.response.getResponseCode() === http.ResponseCode.UNAUTHORIZED) {
             this.onAccountAction(WorkspaceAccountAction.SessionExpired);
           } else {
-            this.showFeedback($r('app.string.request_failed'), true);
+            this.showPageError($r('app.string.request_failed'));
           }
         })
         .onLoadIntercept((event) => {
           const target = event.data.getRequestUrl();
           const origin = normalizeApiOrigin(this.address);
-          if (!this.started && target.endsWith('/workspace-loader.html')) return false;
           if (origin === undefined || !target.startsWith(origin + '/')) return true;
           if (event.data.isMainFrame()) {
             const actionPrefix = origin + WORKSPACE_PATH + ACCOUNT_ACTION_QUERY;
@@ -214,6 +231,15 @@ export struct WorkspaceWeb {
           }
           return false;
         })
+      if (!this.workspaceLoaded) {
+        Column({ space: FEEDBACK_INSET }) {
+          Text(this.loadError ?? $r('app.string.workspace_loading')).fontColor($r('app.color.account_ink'))
+          if (this.loadError !== null) {
+            Button($r('app.string.workspace_retry')).backgroundColor($r('app.color.account_blue'))
+              .onClick(() => { this.loadWorkspace(); })
+          }
+        }.width(WIDTH).height(WIDTH).justifyContent(FlexAlign.Center).backgroundColor($r('app.color.account_canvas'))
+      }
       if (this.message !== null) {
         Column() {
           FeedbackLine({ message: this.message, error: this.feedbackError, onDismiss: () => { this.clearFeedback(); } })

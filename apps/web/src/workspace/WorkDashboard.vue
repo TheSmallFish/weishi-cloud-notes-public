@@ -6,6 +6,7 @@ import { lab } from '../labs/labApi.js'
 import { useLabAction } from '../labs/useLabAction.js'
 import WorkspaceBanner from './WorkspaceBanner.vue'
 import WorkItem from './WorkItem.vue'
+import { nativeDesktopWorkspace } from './nativeWorkspace.js'
 import WorkRow from './WorkRow.vue'
 import WorkspaceSummary from './WorkspaceSummary.vue'
 import { deadlineLabel, isToday, summaries } from './workItems.js'
@@ -17,7 +18,7 @@ const data = ref(null)
 const filter = ref('')
 const schedule = ref('next')
 const compactScreen = window.matchMedia('(max-width: 640px)')
-const compact = ref(compactScreen.matches)
+const compact = ref(!nativeDesktopWorkspace && compactScreen.matches)
 const activePane = ref('actions')
 const initialActions = computed(() => compact.value ? 3 : 5)
 const initialMeetings = computed(() => compact.value ? 3 : 4)
@@ -48,7 +49,7 @@ function open(item) {
   emit('open', { ...item, courses: data.value.courses })
 }
 
-function resize(event) { compact.value = event.matches }
+function resize(event) { compact.value = !nativeDesktopWorkspace && event.matches }
 onMounted(() => { compactScreen.addEventListener('change', resize); load() })
 onBeforeUnmount(() => compactScreen.removeEventListener('change', resize))
 </script>
