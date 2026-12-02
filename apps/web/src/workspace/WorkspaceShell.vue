@@ -92,7 +92,10 @@ function openWork(item) {
   courseOptions.value = item.courses
   open({
     tab: 'lab', from: 'dashboard',
-    selection: { mode: 'course', course: item.course_id, task: item.task_id, tab: item.tab, meeting: item.meeting_id },
+    selection: {
+      mode: 'course', course: item.course_id, task: item.task_id,
+      tab: item.tab, meeting: item.meeting_id, reviewFilter: item.review_filter,
+    },
   })
 }
 function backFromDetails() {

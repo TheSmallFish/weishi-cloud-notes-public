@@ -14,7 +14,7 @@ const version = ref(null)
 const comparison = ref(null)
 const discussion = ref([])
 const message = ref('')
-const messageKey = ref('')
+const pendingMessages = new Map()
 const snippets = ref([])
 const snippet = ref(null)
 const marks = ref({})
@@ -22,16 +22,22 @@ const feedback = ref('')
 const reason = ref('')
 const returnNote = ref('')
 const returnDue = ref('')
-const gradeKey = ref('')
+const pendingReviews = new Map()
 const prefix = '/versions/' + props.id
 const grading = computed(() => props.teacher && version.value?.current &&
   ((version.value.state === 'reviewing' && !props.archived) || version.value.state === 'graded'))
 
 async function refresh() {
-  version.value = await lab(prefix)
-  marks.value = { ...version.value.review?.marks }
-  feedback.value = version.value.review?.feedback ?? ''
-  discussion.value = await lab(prefix + '/discussion')
+  const [current, messages] = await Promise.all([lab(prefix), lab(prefix + '/discussion')])
+  version.value = current
+  marks.value = { ...current.review?.marks }
+  feedback.value = current.review?.feedback ?? ''
+  discussion.value = messages
+}
+function requestKeyFor(pending, body) {
+  const signature = JSON.stringify(body)
+  if (!pending.has(signature)) pending.set(signature, operationKey())
+  return pending.get(signature)
 }
 function compare(id) {
   if (!id) { comparison.value = null; return }
@@ -41,15 +47,13 @@ function start() {
   return run(async () => { await lab(prefix + '/review', 'POST'); await refresh() }, '已开始批阅。')
 }
 function save(publish) {
-  gradeKey.value = gradeKey.value || operationKey()
-  const cleanMarks = Object.fromEntries(Object.entries(marks.value).filter(([, value]) => value !== '' && value != null))
   return run(async () => {
-    await lab(prefix + '/review', 'PUT', {
-      marks: cleanMarks, feedback: feedback.value, publish, reason: reason.value.trim() || null, request_key: gradeKey.value,
-    })
-    gradeKey.value = ''
-    reason.value = ''
+    const cleanMarks = Object.fromEntries(Object.entries(marks.value).filter(([, value]) => value !== '' && value != null))
+    const body = { marks: cleanMarks, feedback: feedback.value, publish, reason: reason.value.trim() || null }
+    await lab(prefix + '/review', 'PUT', { ...body, request_key: requestKeyFor(pendingReviews, body) })
     await refresh()
+    pendingReviews.clear()
+    reason.value = ''
   }, publish ? '成绩已公布。' : '批阅草稿已保存。')
 }
 function sendBack() {
@@ -67,12 +71,12 @@ async function openNext() {
   if (next === null) showStatus('当前实验的待批报告已处理完。')
 }
 function postMessage() {
-  messageKey.value = messageKey.value || operationKey()
   return run(async () => {
-    await lab(prefix + '/discussion', 'POST', { message: message.value, request_key: messageKey.value })
-    messageKey.value = ''
-    message.value = ''
+    const body = { message: message.value }
+    await lab(prefix + '/discussion', 'POST', { ...body, request_key: requestKeyFor(pendingMessages, body) })
     discussion.value = await lab(prefix + '/discussion')
+    pendingMessages.clear()
+    message.value = ''
   }, '已发送。')
 }
 function removeSnippet(id) {
@@ -112,10 +116,10 @@ onMounted(() => run(async () => {
           type="button" class="secondary" :disabled="busy" @click="openNext">下一份待批报告</button>
       </div>
       <div v-if="version.history.length > 1" class="form-line">
-        <label>查看正式版本<select :value="version.id" @change="emit('version', Number($event.target.value))">
+        <label>查看正式版本<select :value="version.id" :disabled="busy" @change="emit('version', Number($event.target.value))">
           <option v-for="item in version.history" :key="item.id" :value="item.id">版本 {{ item.number }}</option>
         </select></label>
-        <label>对照另一版本<select @change="compare($event.target.value)"><option value="">选择版本</option>
+        <label>对照另一版本<select :disabled="busy" @change="compare($event.target.value)"><option value="">选择版本</option>
           <option v-for="item in version.history.filter(row => row.id !== version.id)" :key="item.id" :value="item.id">版本 {{ item.number }}</option>
         </select></label>
       </div>
@@ -137,14 +141,14 @@ onMounted(() => run(async () => {
           <h3>{{ version.state === 'graded' ? '更正公布结果' : '分项评分' }}</h3>
           <div class="form-line scroll-region" role="region" tabindex="0" aria-label="各项评分">
             <label v-for="item in version.snapshot.definition.rubric" :key="item.key">{{ item.label }}（满分 {{ item.max_score }}）
-              <input v-model.number="marks[item.key]" type="number" min="0" :max="item.max_score" step="any">
+              <input v-model.number="marks[item.key]" type="number" min="0" :max="item.max_score" step="any" :disabled="busy">
             </label>
           </div>
-          <label v-if="snippets.length">选用常用评语<select @change="feedback += (feedback ? '\n' : '') + $event.target.value; $event.target.value = ''">
+          <label v-if="snippets.length">选用常用评语<select :disabled="busy" @change="feedback += (feedback ? '\n' : '') + $event.target.value; $event.target.value = ''">
             <option value="">选择后可继续编辑</option><option v-for="item in snippets" :key="item.id" :value="item.text">{{ item.text }}</option>
           </select></label>
-          <label>评语<textarea v-model="feedback" rows="3"></textarea></label>
-          <label v-if="version.state === 'graded'">更正原因<input v-model="reason" required></label>
+          <label>评语<textarea v-model="feedback" rows="3" :disabled="busy"></textarea></label>
+          <label v-if="version.state === 'graded'">更正原因<input v-model="reason" :disabled="busy" required></label>
           <div class="controls">
             <button v-if="version.state === 'reviewing'" type="button" class="secondary" :disabled="busy" @click="save(false)">保存批阅草稿</button>
             <button class="primary lab-inline" :disabled="busy">{{ version.state === 'graded' ? '公布更正' : '公布成绩' }}</button>
@@ -152,7 +156,7 @@ onMounted(() => run(async () => {
         </form>
         <details class="lab-inset">
           <summary>维护常用评语</summary>
-          <div class="controls"><button class="secondary" @click="snippet = { text: '' }">新增常用评语</button></div>
+          <div class="controls"><button class="secondary" :disabled="busy" @click="snippet = { text: '' }">新增常用评语</button></div>
           <PagedList :items="snippets" label="常用评语分页" v-slot="{ rows }">
             <div v-for="item in rows" :key="item.id" class="lab-head">
               <span>{{ item.text }}</span>
@@ -164,12 +168,12 @@ onMounted(() => run(async () => {
             </div>
           </PagedList>
           <form v-if="snippet" class="lab-form" @submit.prevent="saveSnippet">
-            <label>评语<textarea v-model="snippet.text" required></textarea></label><button class="secondary" :disabled="busy">保存常用评语</button>
+            <label>评语<textarea v-model="snippet.text" :disabled="busy" required></textarea></label><button class="secondary" :disabled="busy">保存常用评语</button>
           </form>
         </details>
         <form v-if="version.state === 'reviewing'" class="lab-form" @submit.prevent="sendBack">
-          <h3>退回报告</h3><label>修改意见<textarea v-model="returnNote" required></textarea></label>
-          <label>重交截止<input v-model="returnDue" type="datetime-local" required></label>
+          <h3>退回报告</h3><label>修改意见<textarea v-model="returnNote" :disabled="busy" required></textarea></label>
+          <label>重交截止<input v-model="returnDue" type="datetime-local" :disabled="busy" required></label>
           <button class="secondary" :disabled="busy">确认退回</button>
         </form>
       </div>
@@ -183,7 +187,7 @@ onMounted(() => run(async () => {
           </div>
         </PagedList>
         <form class="lab-form" @submit.prevent="postMessage">
-          <label>回复当前版本<textarea v-model="message" required></textarea></label>
+          <label>回复当前版本<textarea v-model="message" :disabled="busy" required></textarea></label>
           <button class="primary lab-inline" :disabled="busy">发送留言</button>
         </form>
       </section>

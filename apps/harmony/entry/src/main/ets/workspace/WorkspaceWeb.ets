@@ -23,6 +23,8 @@ export enum WorkspaceAccountAction {
   SwitchRole = 'switch-role',
 }
 const DOWNLOAD_TIMEOUT_MS: number = 15000;
+// HttpRequest response buffer cap at the compatible SDK level.
+const DOWNLOAD_BUFFER_BYTES: number = 50 * 1024 * 1024;
 const DISPOSITION_NAME: string = "filename*=UTF-8''";
 
 function exportAddress(address: string): boolean {
@@ -127,7 +129,7 @@ export struct WorkspaceWeb {
     try {
       const response = await request.request(address, {
         method: http.RequestMethod.GET, header: { 'Authorization': 'Bearer ' + this.token },
-        expectDataType: http.HttpDataType.ARRAY_BUFFER, usingCache: false,
+        expectDataType: http.HttpDataType.ARRAY_BUFFER, usingCache: false, maxLimit: DOWNLOAD_BUFFER_BYTES,
         connectTimeout: DOWNLOAD_TIMEOUT_MS, readTimeout: DOWNLOAD_TIMEOUT_MS
       });
       if (response.responseCode === http.ResponseCode.UNAUTHORIZED) {

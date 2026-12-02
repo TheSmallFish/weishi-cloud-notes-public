@@ -22,6 +22,7 @@ const due = ref(dateField(props.initial?.due_at))
 const selected = ref([...(props.initial?.students ?? [])])
 const limited = ref(props.initial?.students != null)
 const preview = ref(false)
+const missingReadings = computed(() => definition.value.require_record && !definition.value.fields.length)
 const enabledMembers = computed(() => props.members.filter((person) => person.active && person.account_enabled !== false))
 
 function loadTemplate(event) {
@@ -44,6 +45,7 @@ function add(group) {
 }
 
 function save() {
+  if (missingReadings.value) return
   const body = { title: title.value, detail: detail.value, definition: definition.value }
   if (!props.template) {
     body.due_at = iso(due.value)
@@ -90,7 +92,9 @@ function save() {
       </div>
       <button class="secondary" type="button" @click="add(group)">添加{{ group.label }}</button>
     </fieldset>
-    <label class="lab-check"><input v-model="definition.require_record" type="checkbox">报告须引用至少一条实验读数</label>
+    <label class="lab-check"><input v-model="definition.require_record" type="checkbox"
+      :aria-describedby="missingReadings ? 'required-readings-hint' : undefined">报告须引用至少一条实验读数</label>
+    <p v-if="missingReadings" id="required-readings-hint" class="lab-note" role="status">请添加至少一个实验读数栏，或取消引用实验读数的要求。</p>
     <label v-if="!template" class="lab-check"><input v-model="limited" type="checkbox">只对选定成员发布</label>
     <div v-if="limited && !template" class="controls">
       <button type="button" class="secondary" :disabled="!enabledMembers.length" @click="selected = enabledMembers.map(person => person.id)">全选在课学生</button>
@@ -109,7 +113,7 @@ function save() {
       <p v-if="definition.rubric.length">评分项 {{ definition.rubric.map(item => item.label + ' ' + item.max_score).join('、') }}</p>
     </section>
     <div class="controls">
-      <button class="primary lab-inline" type="submit" :disabled="busy">{{ template ? '保存模板' : '保存草稿' }}</button>
+      <button class="primary lab-inline" type="submit" :disabled="busy || missingReadings">{{ template ? '保存模板' : '保存草稿' }}</button>
       <button class="secondary" type="button" @click="preview = !preview">{{ preview ? '收起预览' : '预览' }}</button>
       <button class="quiet" type="button" @click="emit('cancel')">取消</button>
     </div>

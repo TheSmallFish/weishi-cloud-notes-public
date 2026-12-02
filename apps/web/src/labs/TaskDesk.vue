@@ -16,7 +16,7 @@ import { at, dateField, iso, lab, labPath, stateLabels, upload } from './labApi.
 import { useLabAction } from './useLabAction.js'
 import { embeddedWorkspace as embedded } from '../workspace/nativeWorkspace.js'
 
-const props = defineProps({ id: Number, course: Object, login: String, initialTab: String, meeting: Number })
+const props = defineProps({ id: Number, course: Object, login: String, initialTab: String, meeting: Number, initialReviewFilter: String })
 const emit = defineEmits(['version', 'expired', 'removed'])
 const { run, busy, error, status, clearStatus } = useLabAction(() => emit('expired'))
 const task = ref(null)
@@ -31,7 +31,7 @@ const exporting = ref(false)
 const progressDownload = computed(() => labPath + prefix + '/progress.csv?scope=' + scope.value)
 const scope = ref('all')
 const queue = ref('')
-const queueFilter = ref(props.initialTab === 'review' ? 'needs-review' : '')
+const queueFilter = ref(props.initialReviewFilter || (props.initialTab === 'review' ? 'needs-review' : ''))
 const prefix = '/tasks/' + props.id
 const sections = computed(() => [
   { id: 'overview', label: '实验要求', icon: BookOpen }, { id: 'meetings', label: '课次与考勤', icon: CalendarCheck },
@@ -47,7 +47,8 @@ const assignment = computed(() => task.value?.participant_settings?.[participati
 const canAdd = computed(() => participation.value.student !== null && !assignment.value)
 const reports = computed(() => task.value?.reports?.filter((row) =>
   (!queueFilter.value || row.state === queueFilter.value ||
-    (queueFilter.value === 'needs-review' && ['submitted', 'reviewing'].includes(row.state))) && row.student.includes(queue.value.trim())) ?? [])
+    (queueFilter.value === 'needs-review' && ['submitted', 'reviewing'].includes(row.state)) ||
+    (queueFilter.value === 'overdue-return' && row.return_overdue)) && row.student.includes(queue.value.trim())) ?? [])
 const progressLabels = {
   applicable: '适用', owed: '待交', submitted: '待批', reviewing: '批阅中', returned: '退回',
   graded: '已公布', unverified: '考勤待核实', exempt: '免交',
@@ -68,6 +69,7 @@ function open(key) {
   if (key === 'review') run(refresh)
 }
 async function loadProgress() {
+  progress.value = null
   progress.value = await lab(prefix + '/progress?scope=' + scope.value)
 }
 async function exportProgress() {
@@ -142,7 +144,7 @@ onMounted(() => run(refresh))
         </div>
         <LabSchematic />
       </header>
-      <SectionTabs :items="sections" :active="tab" label="实验操作" @select="open" />
+      <SectionTabs :items="sections" :active="tab" label="实验操作" :disabled="busy" @select="open" />
       <template v-if="tab === 'overview'">
         <template v-if="task.status === 'draft' && canEdit">
           <DefinitionForm :key="task.id + task.title" :initial="task" :members="course.members" :busy="busy"
@@ -242,7 +244,7 @@ onMounted(() => run(refresh))
       <template v-else-if="tab === 'review'">
         <div class="form-line"><label>搜索学生<input v-model="queue"></label>
           <label>报告状态<select v-model="queueFilter">
-            <option value="">全部</option><option value="needs-review">待批或批阅中</option><option v-for="item in ['submitted','reviewing','returned','graded']" :key="item" :value="item">{{ stateLabels[item] }}</option>
+            <option value="">全部</option><option value="needs-review">待批或批阅中</option><option value="overdue-return">重交逾期</option><option v-for="item in ['submitted','reviewing','returned','graded']" :key="item" :value="item">{{ stateLabels[item] }}</option>
           </select></label>
         </div>
         <p v-if="!reports.length" class="lab-note">没有符合条件的正式报告。</p>
@@ -257,14 +259,16 @@ onMounted(() => run(refresh))
       </template>
       <template v-else>
         <div v-if="task.teacher" class="controls">
-          <select aria-label="统计范围" v-model="scope" @change="run(loadProgress)">
+          <select aria-label="统计范围" v-model="scope" :disabled="busy || exporting" @change="run(loadProgress)">
             <option value="all">全部参与者</option><option value="active">当前成员</option><option value="historical">历史成员</option>
           </select>
-          <a v-if="embedded" class="lab-link" :href="progressDownload">导出同口径 CSV</a>
-          <button v-else class="secondary" type="button" :disabled="busy || exporting" @click="exportProgress">
+          <a v-if="embedded && progress" class="lab-link" :href="progressDownload">导出同口径 CSV</a>
+          <button v-else-if="!embedded" class="secondary" type="button" :disabled="busy || exporting || !progress" @click="exportProgress">
             {{ exporting ? '正在生成 CSV…' : '导出同口径 CSV' }}
           </button>
         </div>
+        <p v-if="busy && !progress" class="lab-note" role="status">正在加载进度…</p>
+        <button v-else-if="!progress" class="secondary lab-inline" type="button" @click="run(loadProgress)">重新加载进度</button>
         <template v-if="progress">
           <div v-if="task.teacher" class="lab-chips"><span v-for="(label, key) in progressLabels" :key="key" class="lab-state">{{ label }} {{ progress.counts[key] }}</span></div>
           <p class="lab-meta">{{ progress.grade_samples ? '报告均分 ' + progress.average.toFixed(2) + ' · ' + progress.grade_samples + ' 份' : '暂无已公布成绩' }}</p>

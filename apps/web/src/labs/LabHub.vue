@@ -1,7 +1,7 @@
 <script setup>
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import CourseDesk from './CourseDesk.vue'
 import TaskDesk from './TaskDesk.vue'
 import VersionDesk from './VersionDesk.vue'
@@ -22,13 +22,21 @@ const versionId = ref(null)
 const taskTab = ref('overview')
 const courseTab = ref(props.selection.task ? 'tasks' : props.selection.tab || 'tasks')
 const activeMeeting = ref(null)
+const reviewFilter = ref('')
+const returnLabel = computed(() => {
+  if (versionId.value) return '返回实验'
+  if (taskId.value) return '返回课程'
+  if (props.selection.mode === 'notices') return '返回消息'
+  return props.backLabel || '返回列表'
+})
 
-async function showTask(id, tab = 'overview', meeting = null) {
+async function showTask(id, tab = 'overview', meeting = null, filter = '') {
   await run(async () => {
     course.value = await lab('/courses/' + courseId.value)
     taskId.value = id
     taskTab.value = tab
     activeMeeting.value = meeting
+    reviewFilter.value = filter
     versionId.value = null
     mode.value = 'course'
     window.scrollTo(0, 0)
@@ -41,6 +49,7 @@ async function showNotice(row) {
     courseId.value = row.course_id
     course.value = await lab('/courses/' + row.course_id)
     taskId.value = row.task_id
+    reviewFilter.value = ''
     taskTab.value = course.value.teacher && row.version_id ? 'review' : 'overview'
     versionId.value = row.version_id
     mode.value = 'course'
@@ -72,7 +81,7 @@ onMounted(() => {
       return notices.value.find((row) => row.id === props.selection.notice)
     }).then((row) => { if (row) showNotice(row) })
   } else if (props.selection.task) {
-    showTask(props.selection.task, props.selection.tab || 'overview', props.selection.meeting)
+    showTask(props.selection.task, props.selection.tab || 'overview', props.selection.meeting, props.selection.reviewFilter)
   }
 })
 </script>
@@ -80,7 +89,7 @@ onMounted(() => {
 <template>
   <section class="lab-space">
     <div v-if="mode !== 'notices'" class="controls">
-      <button class="quiet" @click="goBack">{{ versionId ? '返回实验' : taskId ? '返回课程' : backLabel || '返回列表' }}</button>
+      <button class="quiet" @click="goBack">{{ returnLabel }}</button>
     </div>
     <FeedbackMessage :message="error" kind="error" @dismiss="error = ''" />
     <p v-if="busy" class="lab-note" role="status">正在读取…</p>
@@ -100,7 +109,7 @@ onMounted(() => {
     <VersionDesk v-else-if="versionId && course" :key="versionId" :id="versionId" :teacher="course.teacher" :archived="course.archived"
       @version="showVersion" @expired="emit('expired')" />
     <TaskDesk v-else-if="taskId && course" :key="taskId" :id="taskId" :course="course" :login="login" :initial-tab="taskTab" :meeting="activeMeeting"
-      @version="showVersion" @removed="goBack" @expired="emit('expired')" />
+      :initial-review-filter="reviewFilter" @version="showVersion" @removed="goBack" @expired="emit('expired')" />
     <CourseDesk v-else-if="courseId" :key="courseId" :id="courseId" :courses="courses" :initial-tab="courseTab" @task="showTask" @removed="emit('back')" @expired="emit('expired')" />
   </section>
 </template>

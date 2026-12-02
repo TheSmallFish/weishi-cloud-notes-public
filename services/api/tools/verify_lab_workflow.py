@@ -181,6 +181,12 @@ class Check:
             "rubric": [{"key": "reasoning", "label": "结论与依据", "max_score": 20}],
             "require_record": True,
         }
+        missing_fields = {"title": self.prefix + "缺少读数栏的实验", "detail": "",
+                          "definition": {**definition, "fields": []}}
+        assert call(LAB + "/templates", admin, "POST", missing_fields, code=422)["detail"]["code"] == "INVALID_INPUT"
+        assert call(LAB + f"/courses/{course_id}/tasks", teacher, "POST", {
+            **missing_fields, "due_at": stamp(days=1),
+        }, code=422)["detail"]["code"] == "INVALID_INPUT"
         template = call(LAB + "/templates", admin, "POST", {
             "title": self.prefix + "焦距测量", "detail": "观察凸透镜成像并记录两种距离", "definition": definition,
         })
@@ -189,6 +195,15 @@ class Check:
             "template_id": template["id"], "course_ids": [course_id, code_course["id"]], "due_at": stamp(days=1),
         })
         assert len(drafts) == 2
+        legacy = next(item for item in drafts if item["course_id"] == code_course["id"])
+        with Session(engine()) as db, db.begin():
+            db.get(models.Template, template["id"]).definition = missing_fields["definition"]
+            db.get(models.Task, legacy["id"]).definition = missing_fields["definition"]
+        assert call(LAB + "/templates/generate", teacher, "POST", {
+            "template_id": template["id"], "course_ids": [course_id], "due_at": stamp(days=1),
+        }, code=422)["detail"]["code"] == "INVALID_DEFINITION"
+        assert call(LAB + f"/tasks/{legacy['id']}/publish", teacher, "POST", code=422)["detail"]["code"] == "INVALID_DEFINITION"
+        assert call(LAB + f"/tasks/{legacy['id']}", teacher)["status"] == "draft"
         task_id = next(item["id"] for item in drafts if item["course_id"] == course_id)
         assert not call(LAB + f"/courses/{course_id}", student)["tasks"]
         call(LAB + f"/tasks/{task_id}/publish", teacher, "POST")
@@ -389,6 +404,13 @@ class Check:
         }, code=409)["detail"]["code"] == "PARTICIPATION_CLOSED"
         arrived = call(checkin, student, "POST", {"code": revised["code"]})
         assert call(checkin, student, "POST", {"code": revised["code"]}) == arrived
+        assert call(root + f"/meetings/{day['id']}", teacher, "PUT", {
+            **slots, "place": "实验楼 B303", "students": [student2_id], "reason": "调整学生分组",
+        }, code=409)["detail"]["code"] == "ATTENDANCE_ROSTER_LOCKED"
+        saved_meeting = call(root, student)["meetings"][0]
+        assert saved_meeting["id"] == day["id"] and saved_meeting["attendance"] == "present"
+        assert saved_meeting["place"] == revised["place"]
+        assert call(checkin, student, "POST", {"code": revised["code"]}) == arrived
         request_base = LAB + f"/courses/{course_id}/requests"
         request = {"task_id": task_id, "meeting_id": day["id"], "kind": "leave", "reason": "课前请假"}
         proof = picture()
@@ -490,6 +512,19 @@ class Check:
         assert due != task_row["due_at"]
         teacher_task = next(item for item in call(LAB + f"/courses/{course_id}", teacher)["tasks"] if item["id"] == task_id)
         assert teacher_task["pending"] == 0 and teacher_task["returned"] == 1 and teacher_task["return_overdue"] == 0
+        with Session(engine()) as db, db.begin():
+            report_id = db.get(models.ReportVersion, v2["id"]).report_id
+            report = db.get(models.Report, report_id)
+            prior_due = report.return_due
+            report.return_due = datetime.now(timezone.utc).replace(tzinfo=None) - timedelta(minutes=1)
+        late_action = next(item for item in call(LAB + "/dashboard/teacher", teacher)["actions"]
+                           if item["task_id"] == task_id)
+        assert (late_action["kind"], late_action["tab"], late_action["review_filter"], late_action["count"]) == (
+            "overdue-return", "review", "overdue-return", 1,
+        )
+        assert call(root, teacher)["reports"][0]["return_overdue"]
+        with Session(engine()) as db, db.begin():
+            db.get(models.Report, report_id).return_due = prior_due
         _, v3 = submit("多次测量降低了偶然误差。", 2)
         current = LAB + f"/versions/{v3['id']}"
         call(current + "/review", teacher, "POST")
@@ -561,7 +596,8 @@ class Check:
                 (models.Task, models.Task.id.in_(tasks)),
                 (CourseMember, CourseMember.course_id.in_(courses)),
                 (Course, Course.id.in_(courses)),
-                (models.Template, models.Template.id.in_(self.templates)),
+                (models.Template, models.Template.id.in_(self.templates) |
+                 models.Template.title.startswith(self.prefix, autoescape=True)),
                 (models.ImportBatch, models.ImportBatch.id.in_(self.batches)),
             ):
                 db.execute(delete(model).where(condition))

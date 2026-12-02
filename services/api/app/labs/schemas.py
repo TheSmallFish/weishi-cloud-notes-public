@@ -36,7 +36,9 @@ class Definition(BaseModel):
     require_record: bool = False
 
     @model_validator(mode="after")
-    def unique_keys(self):
+    def validate_readings_and_keys(self):
+        if self.require_record and not self.fields:
+            raise ValueError("at least one reading field is required")
         for fields in (self.fields, self.sections, self.rubric):
             if len(fields) != len({field.key for field in fields}):
                 raise ValueError("field keys must be unique")

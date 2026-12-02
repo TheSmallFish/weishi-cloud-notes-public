@@ -61,6 +61,10 @@ def save_meeting(db, actor, task_id, body, meeting_id=None):
             fail("NOT_FOUND", 404)
         if not body.reason:
             fail("REASON_REQUIRED", 422)
+        if body.students is not None and db.scalar(select(Checkin.student_id).where(
+            Checkin.meeting_id == row.id, Checkin.student_id.not_in(body.students),
+        ).limit(1)) is not None:
+            fail("ATTENDANCE_ROSTER_LOCKED")
         previous = meeting_view(row, True)
     else:
         row = ClassMeeting(task_id=task_id)

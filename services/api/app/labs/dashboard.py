@@ -9,7 +9,7 @@ from .models import Checkin, ClassMeeting, Notice, Participation, Quiz, QuizAtte
 
 RECENT_NOTICES = 4
 REVIEW_STATES = ("submitted", "reviewing")
-TEACHER_PRIORITY = {"review": 0, "requests": 1, "draft": 2}
+TEACHER_PRIORITY = {"review": 0, "overdue-return": 1, "requests": 2, "draft": 3}
 
 
 def item(kind, course, *, task=None, tab=None, at=None, **details):
@@ -41,7 +41,7 @@ def student_actions(db, actor, courses, tasks, assignments, now):
     return actions
 
 
-def teacher_actions(db, courses, tasks):
+def teacher_actions(db, courses, tasks, now):
     actions = [
         item("draft", courses[task.course_id], task=task, tab="overview") for task in tasks.values() if task.status == "draft"
     ]
@@ -50,6 +50,12 @@ def teacher_actions(db, courses, tasks):
     ).group_by(Report.task_id)):
         task = tasks[task_id]
         actions.append(item("review", courses[task.course_id], task=task, tab="review", count=count))
+    for task_id, count in db.execute(select(Report.task_id, func.count()).where(
+        Report.task_id.in_(tasks), Report.state == "returned", Report.return_due <= now,
+    ).group_by(Report.task_id)):
+        task = tasks[task_id]
+        actions.append(item("overdue-return", courses[task.course_id], task=task, tab="review",
+                            review_filter="overdue-return", count=count, overdue=True))
     for course_id, count in db.execute(select(StudentRequest.course_id, func.count()).where(
         StudentRequest.course_id.in_(courses), StudentRequest.status == "pending",
     ).group_by(StudentRequest.course_id)):
@@ -100,7 +106,7 @@ def home(db, actor, role):
     now = utc_now()
     if teacher:
         tasks = {task.id: task for task in db.scalars(query)}
-        actions = teacher_actions(db, courses, tasks)
+        actions = teacher_actions(db, courses, tasks, now)
     else:
         rows = db.execute(query.add_columns(Participation).join(Participation, Participation.task_id == Task.id)
                           .where(Participation.student_id == actor.id, Task.status == "published")).all()
