@@ -19,7 +19,7 @@ export const roles = {
   admin: { label: '管理员', title: '教学数据管理' },
 }
 
-export function useAccount() {
+export function useAccount(onSessionEnd = () => {}) {
   const account = ref(null)
   const role = ref(null)
   const changeRequested = ref(false)
@@ -41,6 +41,7 @@ export function useAccount() {
 
   function showError(error, isPasswordChange = false) {
     if (error.code === 'SESSION_EXPIRED') {
+      onSessionEnd('session-expired')
       setAccount(null)
       changeRequested.value = false
     }
@@ -72,7 +73,8 @@ export function useAccount() {
     try {
       setAccount(await auth.current())
     } catch (error) {
-      if (error.code !== 'SESSION_EXPIRED') showError(error)
+      if (error.code === 'SESSION_EXPIRED') onSessionEnd('session-expired')
+      else showError(error)
     } finally {
       loading.value = false
     }
@@ -91,6 +93,7 @@ export function useAccount() {
   const savePhone = (number) => run(async () => { setAccount(await auth.savePhone(number), true) })
   const signOut = () => run(async () => {
     await auth.signOut()
+    onSessionEnd('signed-out')
     setAccount(null)
     changeRequested.value = false
   })

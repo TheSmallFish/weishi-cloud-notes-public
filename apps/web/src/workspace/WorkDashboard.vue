@@ -1,11 +1,13 @@
 <script setup>
 import PagedList from './PagedList.vue'
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
-import { Bell, BookOpen, CalendarDays, ChevronRight, CircleCheck, ClipboardList, RotateCw } from 'lucide-vue-next'
+import { ArrowRight, Bell, BookOpen, CalendarDays, ChevronRight, CircleCheck, ClipboardList, RotateCw } from 'lucide-vue-next'
 import { lab } from '../labs/labApi.js'
 import { useLabAction } from '../labs/useLabAction.js'
 import WorkspaceBanner from './WorkspaceBanner.vue'
 import WorkItem from './WorkItem.vue'
+import WorkRow from './WorkRow.vue'
+import WorkspaceSummary from './WorkspaceSummary.vue'
 import { deadlineLabel, isToday, summaries } from './workItems.js'
 
 const props = defineProps({ role: String, user: String })
@@ -62,14 +64,7 @@ onBeforeUnmount(() => compactScreen.removeEventListener('change', resize))
     <p v-else-if="!data" class="work-panel work-message" role="status">正在读取课程安排…</p>
 
     <template v-if="data">
-      <div class="work-summary" aria-label="事项概览">
-        <button v-for="option in stats" :key="option.label" class="work-stat" type="button"
-          :aria-pressed="option.kinds ? filter === option.label : undefined" @click="choose(option)">
-          <span class="work-icon" :data-tone="option.tone"><component :is="option.icon" :size="18" aria-hidden="true" /></span>
-          <span><span class="work-stat__label">{{ option.label }}</span><strong>{{ option.number }}</strong></span>
-          <ChevronRight class="work-stat__arrow" :size="16" aria-hidden="true" />
-        </button>
-      </div>
+      <WorkspaceSummary label="事项概览" :options="stats" :selected="filter" @select="choose" />
       <nav v-if="compact" class="work-mobile-switch" aria-label="工作台内容">
         <button type="button" :aria-pressed="activePane === 'actions'" @click="activePane = 'actions'"><ClipboardList :size="16" aria-hidden="true" />待办</button>
         <button type="button" :aria-pressed="activePane === 'agenda'" @click="activePane = 'agenda'"><CalendarDays :size="16" aria-hidden="true" />课次</button>
@@ -118,12 +113,11 @@ onBeforeUnmount(() => compactScreen.removeEventListener('change', resize))
             <button class="quiet work-link" type="button" @click="emit('navigate', 'courses')">全部课程 <ArrowRight :size="15" aria-hidden="true" /></button>
           </div>
           <div v-if="data.courses.length" class="work-items">
-            <button v-for="course in data.courses.slice(0, INITIAL_COURSES)" :key="course.id" type="button" class="work-item"
-              @click="open({ course_id: course.id })">
-              <span class="work-icon" data-tone="blue"><BookOpen :size="18" aria-hidden="true" /></span>
-              <span class="work-item__text"><strong>{{ course.name }}</strong><small>{{ course.term }} · {{ teacher ? course.member_count + ' 位学生' : course.teacher_name }}</small></span>
-              <ChevronRight class="work-item__arrow" :size="16" aria-hidden="true" />
-            </button>
+            <WorkRow v-for="course in data.courses.slice(0, INITIAL_COURSES)" :key="course.id" :title="course.name"
+              :subtitle="course.term + ' · ' + (teacher ? course.member_count + ' 位学生' : course.teacher_name)"
+              @select="open({ course_id: course.id })">
+              <template #leading><span class="work-icon"><BookOpen :size="18" aria-hidden="true" /></span></template>
+            </WorkRow>
           </div>
           <div v-else class="work-empty"><BookOpen :size="24" aria-hidden="true" /><p>{{ teacher ? '创建一门课程后即可安排实验' : '加入课程后即可查看实验安排' }}</p></div>
         </section>
@@ -134,11 +128,10 @@ onBeforeUnmount(() => compactScreen.removeEventListener('change', resize))
             <button class="quiet work-link" type="button" @click="emit('navigate', 'notices')">全部消息 <ArrowRight :size="15" aria-hidden="true" /></button>
           </div>
           <div v-if="data.notices.length" class="work-items">
-            <button v-for="notice in data.notices" :key="notice.id" type="button" class="work-item" @click="emit('notice', notice.id)">
-              <span class="work-item__text"><strong>{{ notice.message }}</strong><small>{{ deadlineLabel(notice.at) }}</small></span>
-              <span v-if="!notice.read" class="work-dot"><span class="sr-only">未读</span></span>
-              <ChevronRight class="work-item__arrow" :size="16" aria-hidden="true" />
-            </button>
+            <WorkRow v-for="notice in data.notices" :key="notice.id" :title="notice.message" :subtitle="deadlineLabel(notice.at)"
+              @select="emit('notice', notice.id)">
+              <template #detail><span v-if="!notice.read" class="work-dot"><span class="sr-only">未读</span></span></template>
+            </WorkRow>
           </div>
           <div v-else class="work-empty"><Bell :size="24" aria-hidden="true" /><p>暂无课程消息</p></div>
         </section>

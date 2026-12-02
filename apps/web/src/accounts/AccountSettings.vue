@@ -3,6 +3,7 @@ import { nextTick, ref } from 'vue'
 import { ChevronRight, CircleHelp, Copy, KeyRound, LogOut, UserRound } from 'lucide-vue-next'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import { useNotice } from '../workspace/useNotice.js'
+import { nativeWorkspaceAction } from '../workspace/nativeWorkspace.js'
 import { roles } from './useAccount.js'
 
 const props = defineProps({ account: Object, role: String, busy: Boolean, savePhone: Function })
@@ -36,6 +37,7 @@ async function commitPhone() {
 async function copyAccount() {
   clearNotice()
   copyError.value = ''
+  if (nativeWorkspaceAction('copy-account')) return
   try {
     await navigator.clipboard.writeText(props.account.login_name)
     showNotice('账号已复制。')

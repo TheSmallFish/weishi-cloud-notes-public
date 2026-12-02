@@ -23,10 +23,6 @@ interface LoginInput {
   transport: string;
 }
 
-interface PhoneInput {
-  phone_number: string;
-}
-
 interface PasswordInput {
   current_password: string | null;
   new_password: string;
@@ -64,15 +60,6 @@ export function signIn(address: string, loginName: string, password: string): Pr
 export function changePassword(address: string, token: string, current: string, next: string): Promise<AuthResult> {
   const payload: PasswordInput = { current_password: current || null, new_password: next };
   return request(address, '/password', http.RequestMethod.POST, token, JSON.stringify(payload));
-}
-
-export async function savePhone(address: string, token: string, number: string): Promise<AuthResult> {
-  const body: PhoneInput = { phone_number: number };
-  const response = await requestApi(address, AUTH_PATH + '/profile', http.RequestMethod.PUT, token, JSON.stringify(body));
-  const result = new AuthResult();
-  result.error = response.error;
-  if (response.data) result.account = JSON.parse(response.data) as AccountView;
-  return result;
 }
 
 export function signOut(address: string, token: string): Promise<AuthResult> {

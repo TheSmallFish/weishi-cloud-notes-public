@@ -275,11 +275,11 @@ onMounted(() => load())
         <thead><tr><th scope="col">姓名</th><th scope="col">账号</th><th scope="col">角色</th><th scope="col">状态</th><th scope="col">操作</th></tr></thead>
         <tbody>
           <tr v-for="account in rows" :key="account.id">
-            <th scope="row">{{ account.display_name }}</th>
-            <td>{{ account.login_name }}</td>
-            <td>{{ roleNames(account.roles) || '待分配' }}</td>
-            <td><span class="people-state" :class="{ inactive: !account.enabled }">{{ accountStatus(account) }}</span></td>
-            <td>
+            <th scope="row" class="person-name">{{ account.display_name }}</th>
+            <td class="person-login">{{ account.login_name }}</td>
+            <td class="person-role">{{ roleNames(account.roles) || '待分配' }}</td>
+            <td class="person-state"><span class="people-state" :class="{ inactive: !account.enabled }">{{ accountStatus(account) }}</span></td>
+            <td class="person-controls">
               <div class="people-actions">
                 <template v-if="!account.deleted_at">
                   <button class="quiet" type="button" :disabled="busy" @click="openEditor('edit', account)">编辑</button>
@@ -300,7 +300,7 @@ onMounted(() => load())
 </template>
 
 <style scoped>
-.people { display: grid; gap: 16px; }
+.people { display: grid; gap: 16px; container-type: inline-size; }
 .people-heading { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .people-add { width: auto; margin: 0; }
 .people-detail { border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 9px; background: var(--paper); padding: 16px; display: grid; gap: 10px; }
@@ -317,7 +317,7 @@ onMounted(() => load())
 .people-roles input { width: auto; min-height: auto; }
 .people-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
 .people-table { width: 100%; min-width: 590px; border-collapse: collapse; text-align: left; font-size: 14px; }
-.people-table th, .people-table td { padding: 11px 13px; border-bottom: 1px solid var(--line); vertical-align: middle; }
+.people-table th, .people-table td { padding: 11px 13px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
 .people-table thead th { position: sticky; top: 0; z-index: 1; background: var(--sky); }
 .people-table tbody tr:last-child > * { border-bottom: 0; }
 .people-table tbody tr:hover { background: var(--canvas); }
@@ -328,7 +328,25 @@ onMounted(() => load())
 .people-history { margin: 0; padding-left: 22px; overflow-wrap: anywhere; }
 .people-history li { margin-bottom: 9px; }
 .people-history span { margin-left: 8px; font-size: 13px; color: var(--muted); }
-@media (max-width: 565px) {
+@container (max-width: 600px) {
+  .people-table-wrap { padding: 1px 4px 1px 1px; border: 0; border-radius: 0; background: transparent; }
+  .people-table { display: block; min-width: 0; }
+  .people-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .people-table tbody { display: grid; gap: 9px; }
+  .people-table tbody tr {
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px;
+    background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px;
+  }
+  .people-table tbody tr > * { padding: 0; border: 0; }
+  .person-name { grid-area: 1 / 1; font-size: 16px; color: var(--navy); }
+  .person-login { grid-area: 2 / 1; color: var(--muted); }
+  .person-role { grid-area: 3 / 1 / auto / -1; color: var(--muted); }
+  .person-state { grid-area: 1 / 2; }
+  .person-controls { grid-area: 4 / 1 / auto / -1; }
+  .people-actions { gap: 3px 5px; }
+  .people-actions button { min-height: 40px; padding-inline: 8px; background: var(--canvas); }
+}
+@container (max-width: 535px) {
   .people-search { grid-template-columns: minmax(0, 1fr) auto; }
   .people-search label:first-child { grid-column: 1 / -1; }
   .people-fields { grid-template-columns: 1fr; }

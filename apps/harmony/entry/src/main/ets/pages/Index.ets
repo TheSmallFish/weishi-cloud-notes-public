@@ -13,28 +13,18 @@
  * limitations under the License.
  */
 
-import { PeoplePanel } from '../accounts/PeoplePanel';
-import { CoursePanel } from '../courses/CoursePanel';
-import { ProfilePanel } from '../accounts/ProfilePanel';
-import { WorkspaceHome } from '../workspace/WorkspaceHome';
+import { webview } from '@kit.ArkWeb';
 import { LaunchScreen } from '../workspace/LaunchScreen';
 import { AuthLayout } from '../accounts/AuthLayout';
 import { FeedbackLine } from '../workspace/FeedbackLine';
-import { WorkspaceWeb } from '../workspace/WorkspaceWeb';
-import { Role, roleLabel } from '../accounts/Roles';
+import { WorkspaceAccountAction, WorkspaceWeb } from '../workspace/WorkspaceWeb';
+import { roleLabel } from '../accounts/Roles';
 import { AccountView, AuthResult, changePassword, signIn, signOut } from '../network/AuthClient';
 
 const STARTUP_MS: number = 2000;
 const FULL_WIDTH: string = '100%';
-const CONTENT_MAX_WIDTH: number = 1050;
-const PANEL_PADDING: number = 26;
-const PANEL_RADIUS: number = 16;
 const FORM_SPACING: number = 12;
 const FIELD_HEIGHT: number = 46;
-
-enum WorkspacePage { Home, Feature, Profile }
-
-const NAV_HEIGHT: number = 46;
 
 enum AccountStep {
   Login,
@@ -73,11 +63,9 @@ struct Index {
   @State busy: boolean = false;
   @State help: boolean = false;
   @State error: Resource | null = null;
-  @State workspace: WorkspacePage = WorkspacePage.Home;
-  @State workspaceQuery: string = '';
-  @State initialPeopleRole: string = '';
   private token: string = '';
-  private pageScroller: Scroller = new Scroller();
+  private initialSection: string = 'dashboard';
+  private workspaceController: webview.WebviewController = new webview.WebviewController();
 
   private startupTimer: number = -1;
 
@@ -101,15 +89,17 @@ struct Index {
     this.repeated = '';
     this.help = false;
     this.error = null;
+    if (screen === AccountStep.Workspace) {
+      this.workspaceController = new webview.WebviewController();
+    }
     this.screen = screen;
   }
 
   private resetSession(): void {
     this.account = null;
-    this.workspaceQuery = '';
     this.token = '';
     this.role = '';
-    this.workspace = WorkspacePage.Home;
+    this.initialSection = 'dashboard';
     this.show(AccountStep.Login);
   }
 
@@ -195,20 +185,40 @@ struct Index {
     }
   }
 
-  private openWorkspace(query: string): void {
-    this.workspaceQuery = 'embedded=1&role=' + encodeURIComponent(this.role) + '&' + query;
+  private workspaceAccountAction(action: WorkspaceAccountAction): void {
+    if (this.screen !== AccountStep.Workspace) return;
+    switch (action) {
+      case WorkspaceAccountAction.SessionExpired:
+        this.resetSession();
+        this.error = $r('app.string.session_expired');
+        break;
+      case WorkspaceAccountAction.SignedOut:
+        this.resetSession();
+        break;
+      case WorkspaceAccountAction.ChangePassword:
+        this.initialSection = 'account';
+        this.show(AccountStep.Password);
+        break;
+      case WorkspaceAccountAction.SwitchRole:
+        this.role = '';
+        this.show(AccountStep.Roles);
+        break;
+    }
   }
 
   onBackPress(): boolean {
-    if (this.workspaceQuery) {
-      this.workspaceQuery = '';
+    if (this.screen === AccountStep.Password && this.account !== null && !this.account.must_change_password) {
+      this.show(AccountStep.Workspace);
       return true;
     }
-    if (this.screen === AccountStep.Workspace && this.role === Role.Admin && this.workspace === WorkspacePage.Feature) {
-      this.showWorkspace(WorkspacePage.Home);
+    if (this.screen !== AccountStep.Workspace) return false;
+    try {
+      if (!this.workspaceController.accessBackward()) return false;
+      this.workspaceController.backward();
       return true;
+    } catch {
+      return false;
     }
-    return false;
   }
 
   @Styles
@@ -304,7 +314,7 @@ struct Index {
         Button(roleLabel(role), { type: ButtonType.Normal }).width(FULL_WIDTH).height(FIELD_HEIGHT)
           .backgroundColor($r('app.color.account_blue')).onClick(() => {
             this.role = role;
-            this.workspace = WorkspacePage.Home;
+            this.initialSection = 'dashboard';
             this.show(AccountStep.Workspace);
           })
       }, (role: string) => role)
@@ -334,167 +344,19 @@ struct Index {
     }
   }
 
-  @Builder
-  WorkspacePanel() {
-    Column({ space: FORM_SPACING }) {
-      Row() {
-        Text($r('app.string.EntryAbility_label')).fontSize(20).fontWeight(FontWeight.Bold)
-
-      }
-      .width(FULL_WIDTH)
-      if (this.workspace === WorkspacePage.Profile) {
-        ProfilePanel({
-          account: this.account, role: this.role, apiOrigin: this.apiOrigin, token: this.token,
-          onUpdate: (account: AccountView) => { this.account = account; },
-          onExpired: () => { this.workspaceExpired(); },
-          onPassword: () => { this.show(AccountStep.Password); },
-          onSwitch: () => { this.role = ''; this.show(AccountStep.Roles); },
-          onLogout: () => { this.logout(); }
-        })
-      } else if (this.role === Role.Admin) {
-        Button($r('app.string.people_back'), { type: ButtonType.Normal })
-          .backgroundColor(Color.Transparent).fontColor($r('app.color.account_blue'))
-          .onClick(() => { this.showWorkspace(WorkspacePage.Home); })
-        PeoplePanel({
-          address: this.apiOrigin, token: this.token, ownLogin: this.account?.login_name ?? '',
-          initialRole: this.initialPeopleRole,
-          onSessionExpired: () => { this.workspaceExpired(); },
-          onNavigate: () => { this.pageScroller.scrollEdge(Edge.Top); }
-        })
-      } else {
-        CoursePanel({
-          address: this.apiOrigin, token: this.token, role: this.role,
-          onOpenCourse: (courseId: number) => { this.openWorkspace('course=' + courseId); },
-          onSessionExpired: () => { this.workspaceExpired(); },
-          onNavigate: () => { this.pageScroller.scrollEdge(Edge.Top); }
-        })
-      }
-      this.ErrorLine()
-    }
-    .width(FULL_WIDTH)
-    .padding(this.workspace === WorkspacePage.Profile ? { top: FORM_SPACING, bottom: FORM_SPACING } : PANEL_PADDING)
-    .alignItems(HorizontalAlign.Start)
-  }
-
-  private showWorkspace(page: WorkspacePage): void {
-    this.workspace = page;
-    this.pageScroller.scrollEdge(Edge.Top);
-  }
-
-  private workspaceExpired(): void {
-    this.resetSession();
-    this.error = $r('app.string.session_expired');
-  }
-
-  private isCurrentPage(page: WorkspacePage): boolean {
-    return this.workspace === page || (this.role === Role.Admin && page === WorkspacePage.Home &&
-      this.workspace === WorkspacePage.Feature);
-  }
-
-  @Builder
-  NavigationButton(label: Resource, page: WorkspacePage) {
-    Button(label, { type: ButtonType.Normal }).layoutWeight(1).height(NAV_HEIGHT).borderRadius(FORM_SPACING)
-      .backgroundColor(this.isCurrentPage(page) ? $r('app.color.account_canvas') : Color.Transparent)
-      .fontColor(this.isCurrentPage(page) ? $r('app.color.account_blue') : $r('app.color.account_muted'))
-      .onClick(() => { this.showWorkspace(page); })
-  }
-
-  @Builder
-  WorkspaceDetail() {
-    Row() {
-      Button($r('app.string.people_back'), { type: ButtonType.Normal })
-        .fontColor($r('app.color.account_blue')).backgroundColor(Color.Transparent)
-        .onClick(() => { this.workspaceQuery = ''; })
-      Blank()
-      Text($r('app.string.EntryAbility_label')).fontSize(17).fontWeight(FontWeight.Medium)
-    }.width(FULL_WIDTH).padding(FORM_SPACING).backgroundColor($r('app.color.account_paper'))
-    Column() {
-      WorkspaceWeb({ address: this.apiOrigin, query: this.workspaceQuery, token: this.token })
-    }.width(FULL_WIDTH).layoutWeight(1)
-  }
-
-  @Builder
-  WorkspaceNavigation() {
-    Column() {
-      Row({ space: FORM_SPACING }) {
-        this.NavigationButton($r('app.string.workspace_dashboard'), WorkspacePage.Home)
-        if (this.role !== Role.Admin) {
-          this.NavigationButton($r('app.string.workspace_course'), WorkspacePage.Feature)
-        }
-        this.NavigationButton($r('app.string.workspace_profile'), WorkspacePage.Profile)
-      }.width(FULL_WIDTH).constraintSize({ maxWidth: CONTENT_MAX_WIDTH }).padding(FORM_SPACING)
-    }.width(FULL_WIDTH).backgroundColor($r('app.color.account_paper'))
-  }
-
-  @Builder
-  AdminDashboard() {
-    Column({ space: FORM_SPACING }) {
-      Row() {
-        Text($r('app.string.EntryAbility_label')).fontSize(20).fontWeight(FontWeight.Bold)
-          .fontColor($r('app.color.account_navy'))
-      }.width(FULL_WIDTH).height(FIELD_HEIGHT)
-      Column() {
-        WorkspaceHome({
-          address: this.apiOrigin, token: this.token, displayName: this.account?.display_name ?? '',
-          onOpen: (role: string) => {
-            this.initialPeopleRole = role;
-            this.showWorkspace(WorkspacePage.Feature);
-          },
-          onAdditional: () => { this.openWorkspace('section=admin'); },
-          onPendingImport: (id: number) => { this.openWorkspace('section=admin&batch=' + id); },
-          onExpired: () => { this.workspaceExpired(); }
-        })
-      }.width(FULL_WIDTH).layoutWeight(1)
-      this.ErrorLine()
-    }.width(FULL_WIDTH).constraintSize({ maxWidth: CONTENT_MAX_WIDTH }).layoutWeight(1)
-      .padding(FORM_SPACING).backgroundColor($r('app.color.account_paper'))
-    this.WorkspaceNavigation()
-  }
-
-  @Builder
-  TeachingDashboard() {
-    Row() {
-      Text($r('app.string.EntryAbility_label')).fontSize(19).fontWeight(FontWeight.Bold)
-        .fontColor($r('app.color.account_navy'))
-    }.width(FULL_WIDTH).height(FIELD_HEIGHT).padding({ left: FORM_SPACING, right: FORM_SPACING })
-      .backgroundColor($r('app.color.account_paper'))
-    Column() {
-      WorkspaceWeb({ address: this.apiOrigin, query: 'embedded=1&section=dashboard&role=' + this.role, token: this.token })
-    }.width(FULL_WIDTH).layoutWeight(1)
-    this.WorkspaceNavigation()
-  }
-
-  @Builder
-  MainScreen() {
-    Scroll(this.pageScroller) {
-      Column() {
-        this.WorkspacePanel()
-      }
-      .width(FULL_WIDTH)
-      .constraintSize({ maxWidth: CONTENT_MAX_WIDTH })
-      .backgroundColor(this.workspace === WorkspacePage.Profile ? Color.Transparent : $r('app.color.account_paper'))
-      .foregroundColor($r('app.color.account_ink'))
-      .borderRadius(PANEL_RADIUS)
-      .clip(true)
-    }
-    .width(FULL_WIDTH)
-    .layoutWeight(1)
-    .padding(FORM_SPACING)
-    .align(Alignment.Top)
-    this.WorkspaceNavigation()
-  }
-
   build() {
     Column() {
       if (this.launching) {
         LaunchScreen()
-      } else if (this.workspaceQuery && this.screen === AccountStep.Workspace) {
-        this.WorkspaceDetail()
-      } else if (this.screen === AccountStep.Workspace && this.workspace === WorkspacePage.Home) {
-        if (this.role === Role.Admin) this.AdminDashboard()
-        else this.TeachingDashboard()
       } else if (this.screen === AccountStep.Workspace) {
-        this.MainScreen()
+        WorkspaceWeb({
+          address: this.apiOrigin,
+          query: 'embedded=1&role=' + encodeURIComponent(this.role) + '&section=' + this.initialSection,
+          token: this.token,
+          loginName: this.account?.login_name ?? this.loginName,
+          controller: this.workspaceController,
+          onAccountAction: (action: WorkspaceAccountAction) => { this.workspaceAccountAction(action); }
+        })
       } else {
         AuthLayout({ content: () => { this.AccountPanel(); } })
       }

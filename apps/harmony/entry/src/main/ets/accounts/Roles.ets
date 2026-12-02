@@ -4,8 +4,6 @@ export enum Role {
   Admin = 'admin'
 }
 
-export const ALL_ROLES: Role[] = [Role.Student, Role.Teacher, Role.Admin];
-
 export function roleLabel(role: string): Resource {
   switch (role) {
     case Role.Student: return $r('app.string.role_student');

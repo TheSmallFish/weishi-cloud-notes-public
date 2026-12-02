@@ -14,6 +14,7 @@ import QuizDesk from './QuizDesk.vue'
 import ReportDesk from './ReportDesk.vue'
 import { at, dateField, iso, lab, labPath, stateLabels, upload } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
+import { embeddedWorkspace as embedded } from '../workspace/nativeWorkspace.js'
 
 const props = defineProps({ id: Number, course: Object, login: String, initialTab: String, meeting: Number })
 const emit = defineEmits(['version', 'expired', 'removed'])
@@ -27,7 +28,6 @@ const reason = ref('')
 const participation = ref({ student: null, extension_at: '', exempt: false, reason: '' })
 const progress = ref(null)
 const exporting = ref(false)
-const embedded = new URLSearchParams(location.search).get('embedded') === '1'
 const progressDownload = computed(() => labPath + prefix + '/progress.csv?scope=' + scope.value)
 const scope = ref('all')
 const queue = ref('')

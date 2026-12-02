@@ -9,7 +9,7 @@ import { at, lab } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
 
 const props = defineProps({
-  selection: Object, login: String, embedded: Boolean, courses: Array, backLabel: String, showBack: Boolean,
+  selection: Object, login: String, courses: Array, backLabel: String,
 })
 const emit = defineEmits(['back', 'expired'])
 const { run, busy, error } = useLabAction(() => emit('expired'))
@@ -79,13 +79,12 @@ onMounted(() => {
 
 <template>
   <section class="lab-space">
-    <div v-if="mode !== 'notices' && (taskId || showBack || selection.mode === 'notices')" class="controls">
+    <div v-if="mode !== 'notices'" class="controls">
       <button class="quiet" @click="goBack">{{ versionId ? '返回实验' : taskId ? '返回课程' : backLabel || '返回列表' }}</button>
     </div>
     <FeedbackMessage :message="error" kind="error" @dismiss="error = ''" />
     <p v-if="busy" class="lab-note" role="status">正在读取…</p>
     <template v-if="mode === 'notices'">
-      <button v-if="showBack && backLabel === '返回工作台'" class="quiet lab-return" @click="goBack">{{ backLabel }}</button>
       <header class="lab-head"><h1>站内消息</h1>
         <span class="lab-state">{{ notices.filter(row => !row.read).length }} 条未读</span></header>
       <p v-if="!notices.length" class="lab-note">暂无消息。</p>

@@ -1,5 +1,6 @@
 import { common } from '@kit.AbilityKit';
 import { camera, cameraPicker } from '@kit.CameraKit';
+import { pasteboard } from '@kit.BasicServicesKit';
 import { fileIo, picker } from '@kit.CoreFileKit';
 import { http } from '@kit.NetworkKit';
 import { webview } from '@kit.ArkWeb';
@@ -8,6 +9,18 @@ import { FeedbackLine } from './FeedbackLine';
 import { NoticeTimer } from './NoticeTimer';
 
 const WIDTH: string = '100%';
+const WORKSPACE_PATH: string = '/workspace';
+const ACCOUNT_ACTION_QUERY: string = '?embedded=1&native_action=';
+const FEEDBACK_INSET: number = 12;
+const FEEDBACK_TOP: number = 64;
+const FEEDBACK_MAX_WIDTH: number = 560;
+
+export enum WorkspaceAccountAction {
+  SessionExpired = 'session-expired',
+  SignedOut = 'signed-out',
+  ChangePassword = 'change-password',
+  SwitchRole = 'switch-role',
+}
 const DOWNLOAD_TIMEOUT_MS: number = 15000;
 const DISPOSITION_NAME: string = "filename*=UTF-8''";
 
@@ -33,12 +46,15 @@ export struct WorkspaceWeb {
   @Prop address: string = '';
   @Prop query: string = '';
   @Prop token: string = '';
+  @Prop loginName: string = '';
+  controller: webview.WebviewController = new webview.WebviewController();
+  onAccountAction: (action: WorkspaceAccountAction) => void = () => {};
   @State message: Resource | null = null;
   @State feedbackError: boolean = false;
   private noticeTimer: NoticeTimer = new NoticeTimer();
-  private controller: webview.WebviewController = new webview.WebviewController();
   private exporting: boolean = false;
   private started: boolean = false;
+  private workspaceLoaded: boolean = false;
 
   aboutToAppear(): void {
     this.noticeTimer.start();
@@ -60,6 +76,26 @@ export struct WorkspaceWeb {
     if (!error) this.noticeTimer.schedule(() => { this.message = null; });
   }
 
+  private handleAccountAction(action: string): void {
+    switch (action) {
+      case 'copy-account':
+        try {
+          pasteboard.getSystemPasteboard().setDataSync(
+            pasteboard.createData(pasteboard.MIMETYPE_TEXT_PLAIN, this.loginName));
+          this.showFeedback($r('app.string.profile_copy_done'), false);
+        } catch {
+          this.showFeedback($r('app.string.profile_copy_failed'), true);
+        }
+        break;
+      case WorkspaceAccountAction.SessionExpired:
+      case WorkspaceAccountAction.SignedOut:
+      case WorkspaceAccountAction.ChangePassword:
+      case WorkspaceAccountAction.SwitchRole:
+        this.onAccountAction(action as WorkspaceAccountAction);
+        break;
+    }
+  }
+
   private async saveFile(address: string): Promise<void> {
     if (this.exporting) return;
     this.exporting = true;
@@ -73,8 +109,12 @@ export struct WorkspaceWeb {
         expectDataType: http.HttpDataType.ARRAY_BUFFER, usingCache: false,
         connectTimeout: DOWNLOAD_TIMEOUT_MS, readTimeout: DOWNLOAD_TIMEOUT_MS
       });
+      if (response.responseCode === http.ResponseCode.UNAUTHORIZED) {
+        this.onAccountAction(WorkspaceAccountAction.SessionExpired);
+        return;
+      }
       if (response.responseCode !== http.ResponseCode.OK || !(response.result instanceof ArrayBuffer)) {
-        const denied = response.responseCode === 401 || response.responseCode === 403;
+        const denied = response.responseCode === http.ResponseCode.FORBIDDEN;
         this.showFeedback(denied ? $r('app.string.workspace_file_denied') : $r('app.string.workspace_file_failed'), true);
         return;
       }
@@ -120,33 +160,50 @@ export struct WorkspaceWeb {
   }
 
   build() {
-    Column() {
-      if (this.message !== null) {
-        FeedbackLine({ message: this.message, error: this.feedbackError, onDismiss: () => { this.clearFeedback(); } })
-      }
+    Stack({ alignContent: Alignment.Top }) {
       Web({ src: $rawfile('workspace-loader.html'), controller: this.controller })
-        .width(WIDTH).layoutWeight(1)
+        .width(WIDTH).height(WIDTH)
         .javaScriptAccess(true).domStorageAccess(true)
         .onPageEnd((event) => {
-          if (this.started || !event.url.endsWith('/workspace-loader.html')) return;
-          this.started = true;
           const origin = normalizeApiOrigin(this.address);
-          if (origin !== undefined) {
-            this.controller.loadUrl(origin + '/workspace?' + this.query,
+          if (origin === undefined) return;
+          if (!this.started && event.url.endsWith('/workspace-loader.html')) {
+            this.started = true;
+            this.controller.loadUrl(origin + WORKSPACE_PATH + '?' + this.query,
               [{ headerKey: 'Authorization', headerValue: 'Bearer ' + this.token }]);
+          } else if (!this.workspaceLoaded && event.url.split('?')[0] === origin + WORKSPACE_PATH) {
+            this.workspaceLoaded = true;
+            this.controller.clearHistory();
           }
         })
         .onErrorReceive((event) => {
           if (event.request.isMainFrame()) this.showFeedback($r('app.string.connection_failed'), true);
+        })
+        .onHttpErrorReceive((event) => {
+          if (!event.request.isMainFrame()) return;
+          const origin = normalizeApiOrigin(this.address);
+          if (origin === undefined || event.request.getRequestUrl().split('?')[0] !== origin + WORKSPACE_PATH) return;
+          if (event.response.getResponseCode() === http.ResponseCode.UNAUTHORIZED) {
+            this.onAccountAction(WorkspaceAccountAction.SessionExpired);
+          } else {
+            this.showFeedback($r('app.string.request_failed'), true);
+          }
         })
         .onLoadIntercept((event) => {
           const target = event.data.getRequestUrl();
           const origin = normalizeApiOrigin(this.address);
           if (!this.started && target.endsWith('/workspace-loader.html')) return false;
           if (origin === undefined || !target.startsWith(origin + '/')) return true;
-          if (event.data.isMainFrame() && target.startsWith(origin + '/api/labs/') && exportAddress(target)) {
-            this.saveFile(target);
-            return true;
+          if (event.data.isMainFrame()) {
+            const actionPrefix = origin + WORKSPACE_PATH + ACCOUNT_ACTION_QUERY;
+            if (target.startsWith(actionPrefix)) {
+              this.handleAccountAction(target.substring(actionPrefix.length));
+              return true;
+            }
+            if (target.startsWith(origin + '/api/labs/') && exportAddress(target)) {
+              this.saveFile(target);
+              return true;
+            }
           }
           return false;
         })
@@ -157,6 +214,12 @@ export struct WorkspaceWeb {
           }
           return false;
         })
+      if (this.message !== null) {
+        Column() {
+          FeedbackLine({ message: this.message, error: this.feedbackError, onDismiss: () => { this.clearFeedback(); } })
+        }.width(WIDTH).constraintSize({ maxWidth: FEEDBACK_MAX_WIDTH })
+          .padding(FEEDBACK_INSET).margin({ top: FEEDBACK_TOP })
+      }
     }.width(WIDTH).height(WIDTH)
   }
 }
