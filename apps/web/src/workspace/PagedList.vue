@@ -1,3 +1,7 @@
+<script>
+export const TABLE_PAGE_SIZE = 20
+</script>
+
 <script setup>
 import { computed, ref, watch } from 'vue'
 import PageControls from './PageControls.vue'

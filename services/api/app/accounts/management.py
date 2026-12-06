@@ -117,15 +117,21 @@ def conflicting_accounts(database: Session, body: NewAccount) -> list[ManagedAcc
     return [ManagedAccount.from_account(account) for account in matches]
 
 
-def create_account(database: Session, actor: Account, body: NewAccount) -> IssuedPassword:
+def prepare_account_password() -> tuple[str, str]:
+    password = initial_password()
+    return password, password_hash.hash(password)
+
+
+def create_account(database: Session, actor: Account, body: NewAccount,
+                   *, prepared_password: tuple[str, str] | None = None) -> IssuedPassword:
     conflicts = conflicting_accounts(database, body)
     if conflicts:
         raise ManagementFailure(ManagementError.DUPLICATE, conflicts)
-    password = initial_password()
+    password, hashed_password = prepared_password or prepare_account_password()
     account = Account(
         personnel_id=body.personnel_id, login_name=body.login_name, display_name=body.display_name,
         roles=[AccountRole(role=role.value) for role in sorted(body.roles)],
-        enabled=body.enabled, password_hash=password_hash.hash(password), must_change_password=demo_password() is None,
+        enabled=body.enabled, password_hash=hashed_password, must_change_password=demo_password() is None,
     )
     try:
         with database.begin_nested():

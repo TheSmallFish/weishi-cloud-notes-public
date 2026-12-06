@@ -83,6 +83,7 @@ class StudentRequest(Base):
     decided_by: Mapped[int | None] = mapped_column(ForeignKey("accounts.id"))
     created_at: Mapped[datetime] = mapped_column(DateTime)
     decided_at: Mapped[datetime | None] = mapped_column(DateTime)
+    approval_effect: Mapped[dict | None] = mapped_column(JSON(none_as_null=True))
 
 
 class QuizBankQuestion(Base):

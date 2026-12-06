@@ -1,7 +1,8 @@
 <script setup>
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
-import { computed, onMounted, ref } from 'vue'
+import SectionTabs from '../workspace/SectionTabs.vue'
+import { computed, nextTick, onMounted, ref } from 'vue'
 import CourseDesk from './CourseDesk.vue'
 import TaskDesk from './TaskDesk.vue'
 import VersionDesk from './VersionDesk.vue'
@@ -16,6 +17,18 @@ const { run, busy, error } = useLabAction(() => emit('expired'))
 const courseId = ref(props.selection.course ?? null)
 const mode = ref(props.selection.mode)
 const notices = ref([])
+const noticeSection = ref('unread')
+const noticeHeading = ref(null)
+const readDialog = ref(null)
+const pendingNotice = ref(null)
+const unread = computed(() => notices.value.filter(row => !row.read))
+const noticeSections = computed(() => [
+  { id: 'unread', label: '未读 ' + unread.value.length },
+  { id: 'read', label: '已读 ' + (notices.value.length - unread.value.length) },
+])
+const visibleNotices = computed(() => noticeSection.value === 'read'
+  ? notices.value.filter(row => row.read)
+  : unread.value)
 const course = ref(null)
 const taskId = ref(null)
 const versionId = ref(null)
@@ -42,10 +55,15 @@ async function showTask(id, tab = 'overview', meeting = null, filter = '') {
     window.scrollTo(0, 0)
   })
 }
+async function saveAsRead(row) {
+  if (row.read) return
+  await lab('/notices/' + row.id, 'PUT')
+  row.read = true
+}
+
 async function showNotice(row) {
   await run(async () => {
-    if (!row.read) await lab('/notices/' + row.id, 'PUT')
-    row.read = true
+    await saveAsRead(row)
     courseId.value = row.course_id
     course.value = await lab('/courses/' + row.course_id)
     taskId.value = row.task_id
@@ -56,10 +74,25 @@ async function showNotice(row) {
     window.scrollTo(0, 0)
   })
 }
-function markRead(row) {
+async function askToMarkRead(row) {
+  error.value = ''
+  pendingNotice.value = row
+  await nextTick()
+  readDialog.value?.showModal()
+}
+
+function clearReadDialog() {
+  pendingNotice.value = null
+  error.value = ''
+}
+
+function markRead() {
+  const row = pendingNotice.value
   return run(async () => {
-    await lab('/notices/' + row.id, 'PUT')
-    row.read = true
+    await saveAsRead(row)
+    readDialog.value?.close()
+    await nextTick()
+    noticeHeading.value?.focus({ preventScroll: true })
   })
 }
 function goBack() {
@@ -78,7 +111,10 @@ onMounted(() => {
   if (mode.value === 'notices') {
     run(async () => {
       notices.value = await lab('/notices')
-      return notices.value.find((row) => row.id === props.selection.notice)
+      const selected = notices.value.find(row => row.id === props.selection.notice)
+      const showRead = selected?.read ?? (notices.value.length > 0 && unread.value.length === 0)
+      noticeSection.value = showRead ? 'read' : 'unread'
+      return selected
     }).then((row) => { if (row) showNotice(row) })
   } else if (props.selection.task) {
     showTask(props.selection.task, props.selection.tab || 'overview', props.selection.meeting, props.selection.reviewFilter)
@@ -91,20 +127,35 @@ onMounted(() => {
     <div v-if="mode !== 'notices'" class="controls">
       <button class="quiet" @click="goBack">{{ returnLabel }}</button>
     </div>
-    <FeedbackMessage :message="error" kind="error" @dismiss="error = ''" />
-    <p v-if="busy" class="lab-note" role="status">正在读取…</p>
+    <FeedbackMessage v-if="!pendingNotice" :message="error" kind="error" @dismiss="error = ''" />
+    <p v-if="busy && !pendingNotice" class="lab-note" role="status">正在读取…</p>
     <template v-if="mode === 'notices'">
-      <header class="lab-head"><h1>站内消息</h1>
-        <span class="lab-state">{{ notices.filter(row => !row.read).length }} 条未读</span></header>
-      <p v-if="!notices.length" class="lab-note">暂无消息。</p>
-      <PagedList :items="notices" label="课程消息分页" v-slot="{ rows }">
+      <h1 ref="noticeHeading" tabindex="-1">站内消息</h1>
+      <SectionTabs class="notice-sections" :items="noticeSections" :active="noticeSection" label="消息分类"
+        :disabled="busy" @select="noticeSection = $event" />
+      <p v-if="!busy && !visibleNotices.length" class="lab-note">
+        {{ noticeSection === 'unread' ? '暂无未读消息。' : '暂无已读消息。' }}
+      </p>
+      <PagedList :items="visibleNotices" label="课程消息分页" :reset-key="noticeSection" v-slot="{ rows }">
         <article v-for="row in rows" :key="row.id" class="lab-card">
-          <div class="lab-head"><strong>{{ row.message }}</strong><span v-if="!row.read" class="lab-state">未读</span></div>
+          <strong>{{ row.message }}</strong>
           <p class="lab-meta">{{ at(row.created_at) }}</p>
           <div class="controls"><button class="secondary" :disabled="busy" @click="showNotice(row)">查看详情</button>
-            <button v-if="!row.read" class="quiet" :disabled="busy" @click="markRead(row)">标为已读</button></div>
+            <button v-if="!row.read" class="quiet" :disabled="busy" @click="askToMarkRead(row)">标为已读</button></div>
         </article>
       </PagedList>
+      <dialog ref="readDialog" class="workspace-dialog notice-read-dialog" aria-labelledby="notice-read-title"
+        aria-describedby="notice-read-message" @close="clearReadDialog" @cancel="busy && $event.preventDefault()">
+        <div class="workspace-dialog__body">
+          <h2 id="notice-read-title">确认标为已读？</h2>
+          <p id="notice-read-message" class="lab-wrap">{{ pendingNotice?.message }}</p>
+          <FeedbackMessage :message="error" kind="error" @dismiss="error = ''" />
+          <div class="controls workspace-dialog__actions">
+            <button class="secondary" type="button" autofocus :disabled="busy" @click="readDialog.close()">取消</button>
+            <button class="primary" type="button" :disabled="busy" @click="markRead">确认已读</button>
+          </div>
+        </div>
+      </dialog>
     </template>
     <VersionDesk v-else-if="versionId && course" :key="versionId" :id="versionId" :teacher="course.teacher" :archived="course.archived"
       @version="showVersion" @expired="emit('expired')" />
@@ -113,3 +164,11 @@ onMounted(() => {
     <CourseDesk v-else-if="courseId" :key="courseId" :id="courseId" :courses="courses" :initial-tab="courseTab" @task="showTask" @removed="emit('back')" @expired="emit('expired')" />
   </section>
 </template>
+
+<style scoped>
+.notice-sections { width: min(100%, 380px); }
+.notice-sections :deep(.workspace-sections button) { flex: 1 1 auto; }
+.notice-read-dialog { --workspace-dialog-width: 405px; }
+.notice-read-dialog .workspace-dialog__actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.notice-read-dialog .workspace-dialog__actions button { margin: 0; }
+</style>

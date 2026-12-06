@@ -4,6 +4,7 @@ import PagedList from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import { computed, onMounted, ref } from 'vue'
 import ReportContent from './ReportContent.vue'
+import { reportChanges } from './reportDiff.js'
 import { at, iso, lab, labPath, operationKey, stateLabels } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
 
@@ -12,6 +13,11 @@ const emit = defineEmits(['version', 'expired'])
 const { run, busy, error, status, showStatus, clearStatus } = useLabAction(() => emit('expired'))
 const version = ref(null)
 const comparison = ref(null)
+const compared = computed(() => {
+  if (!comparison.value || !version.value) return null
+  const [before, after] = [comparison.value, version.value].sort((a, b) => a.number - b.number)
+  return { before: before.number, after: after.number, changes: reportChanges(before.snapshot, after.snapshot) }
+})
 const discussion = ref([])
 const message = ref('')
 const pendingMessages = new Map()
@@ -40,8 +46,8 @@ function requestKeyFor(pending, body) {
   return pending.get(signature)
 }
 function compare(id) {
-  if (!id) { comparison.value = null; return }
-  return run(async () => { comparison.value = await lab('/versions/' + id) })
+  comparison.value = null
+  if (id) return run(async () => { comparison.value = await lab('/versions/' + id) })
 }
 function start() {
   return run(async () => { await lab(prefix + '/review', 'POST'); await refresh() }, '已开始批阅。')
@@ -123,6 +129,15 @@ onMounted(() => run(async () => {
           <option v-for="item in version.history.filter(row => row.id !== version.id)" :key="item.id" :value="item.id">版本 {{ item.number }}</option>
         </select></label>
       </div>
+      <section v-if="compared" class="lab-inset lab-space" aria-label="版本差异">
+        <h3>版本差异 · {{ compared.before }} → {{ compared.after }}</h3>
+        <ul v-if="compared.changes.length" class="scroll-region" tabindex="0">
+          <li v-for="(item, index) in compared.changes" :key="index">
+            <span class="lab-state">{{ item.category }} · {{ item.action }}</span> {{ item.name }}
+          </li>
+        </ul>
+        <p v-else class="lab-note">两版正文与材料一致。</p>
+      </section>
       <div :class="{ 'lab-two': comparison }">
         <ReportContent :snapshot="version.snapshot" :version-id="version.id" />
         <div v-if="comparison"><p class="lab-meta">对照版本 {{ comparison.number }}</p>

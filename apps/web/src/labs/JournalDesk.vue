@@ -8,7 +8,7 @@ import { at, explain, lab, labPath, upload } from './labApi.js'
 const props = defineProps({ task: Object, login: String })
 const emit = defineEmits(['refresh', 'expired'])
 const storageKey = 'weishi/journal/' + props.login + '/' + props.task.id
-const SAVE_DELAY_MS = 850
+const SAVE_DELAY_MS = 2_000
 const copy = (data) => JSON.parse(JSON.stringify(data))
 const record = ref(copy(props.task.journal))
 const writable = computed(() => props.task.active && !props.task.archived && props.task.status === 'published')

@@ -104,7 +104,9 @@ function correct() {
     <p v-if="!task.meetings.length" class="lab-note">暂无课次安排。</p>
     <PagedList :items="task.meetings" label="课次分页" :target-id="meeting" v-slot="{ rows }">
       <article v-for="row in rows" :id="'meeting-' + row.id" :key="row.id" class="lab-card" :class="{ 'lab-card--target': row.id === meeting }">
-        <div class="lab-head"><h3>{{ row.label }}</h3><span class="lab-state">{{ row.kind === 'makeup' ? '补做课次' : '正常课次' }}</span></div>
+        <div class="lab-head"><h3>{{ row.label }}</h3>
+          <span class="lab-state">{{ row.historical ? '原课次' : row.kind === 'makeup' ? '补做课次' : '正常课次' }}</span>
+        </div>
         <p>{{ at(row.starts_at) }} · {{ row.place }}</p>
         <p class="lab-meta">签到 {{ at(row.opens_at) }} 至 {{ at(row.closes_at) }}</p>
         <template v-if="task.teacher">
@@ -114,7 +116,7 @@ function correct() {
             <p v-if="!row.roster.length" class="lab-note">本课次暂无学生。</p>
             <div class="scroll-region scroll-list" tabindex="0" aria-label="课次考勤名册">
               <div v-for="person in row.roster" :key="person.id" class="lab-head">
-                <span>{{ person.name }} · {{ stateLabels[person.status] }}</span>
+                <span>{{ person.name }} · {{ stateLabels[person.status] }}<small v-if="person.historical">（原名单）</small></span>
                 <button class="quiet" @click="corrections = { meeting: row.id, student: person.id, status: 'present', reason: '' }">核实</button>
               </div>
             </div>
@@ -127,7 +129,7 @@ function correct() {
         </template>
         <template v-else>
           <p>本人考勤 <span class="lab-state">{{ stateLabels[row.attendance] }}</span></p>
-          <template v-if="!task.archived && task.active && task.status === 'published'">
+          <template v-if="!row.historical && !task.archived && task.active && task.status === 'published'">
             <form v-if="row.attendance === 'pending'" class="form-line" @submit.prevent="checkin(row.id)">
               <label>课次签到码<input v-model="checkins[row.id]" required autocomplete="off"></label><button class="primary lab-inline" :disabled="busy">签到</button>
             </form>

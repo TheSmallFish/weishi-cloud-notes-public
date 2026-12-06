@@ -10,6 +10,7 @@ from ..courses.service import generate_join_code
 from .access import utc_now, active_course, active_member, course_scope, effective_deadline, fail, has_role, require_role, task_scope, timestamp, utc
 from .events import active_students, assign, event, notify, set_membership, task_students
 from .models import ClassMeeting, Material, Notice, Participation, Report, StudentRequest, Task, TeachingEvent, Template
+from .request_effects import apply_makeup_decision, apply_withdrawal_decision, release_manual_extension
 from .schemas import Definition, TaskInput
 
 
@@ -164,9 +165,13 @@ def course_overview(db, actor, course_id, q=""):
 
 
 def request_view(row, student):
+    effect = row.approval_effect or {}
     return {"id": row.id, "task_id": row.task_id, "meeting_id": row.meeting_id, "kind": row.kind,
             "student": student, "student_id": row.student_id, "reason": row.reason, "status": row.status,
-            "evidence_id": row.evidence_id, "decision": row.decision, "created_at": timestamp(row.created_at), "decided_at": timestamp(row.decided_at)}
+            "evidence_id": row.evidence_id, "decision": row.decision, "created_at": timestamp(row.created_at),
+            "decided_at": timestamp(row.decided_at), "makeup_id": effect.get("makeup_id"),
+            "extension_at": effect.get("extension", {}).get("after"),
+            "legacy_makeup": row.kind == "makeup" and row.status == "approved" and row.approval_effect is None}
 
 
 def update_course(db, actor, course_id, body):
@@ -319,6 +324,8 @@ def update_participation(db, actor, task_id, student_id, body):
     if added and not body.exempt and utc_now() >= (extension or task.due_at):
         fail("ASSIGNMENT_DEADLINE_PASSED", 422)
     assignment = assign(db, task.id, student_id)
+    if assignment.extension_at != extension:
+        release_manual_extension(db, task.id, student_id)
     assignment.extension_at, assignment.exempt = extension, body.exempt
     payload = {"student_id": student_id, "extension_at": timestamp(assignment.extension_at),
                "exempt": body.exempt, "reason": body.reason, "added": added}
@@ -381,29 +388,21 @@ def decide_request(db, actor, course_id, request_id, body):
     if row is None or row.course_id != course.id:
         fail("NOT_FOUND", 404)
     student = db.get(Account, row.student_id)
-    before = {"status": row.status, "decision": row.decision}
+    before = {"status": row.status, "decision": row.decision, "effect": row.approval_effect}
     if row.kind in ("leave", "checkin") and (body.approved or row.status == "approved"):
         attendance = ("excused" if row.kind == "leave" else "present") if body.approved else body.attendance_status
         if attendance is None:
             fail("ATTENDANCE_REVIEW_REQUIRED", 422)
         meeting = db.get(ClassMeeting, row.meeting_id)
         set_attendance(db, actor, course, meeting, student.id, attendance, body.decision)
-    elif body.approved:
-        if row.kind == "withdrawal":
-            set_membership(db, actor, course, student, False, body.decision, "withdrawal")
-        elif row.kind == "makeup":
-            meeting = db.get(ClassMeeting, body.makeup_id) if body.makeup_id else None
-            if meeting is None or meeting.kind != "makeup" or meeting.task_id != row.task_id:
-                fail("MAKEUP_REQUIRED", 422)
-            if meeting.students is not None and student.id not in meeting.students:
-                meeting.students = [*meeting.students, student.id]
-            assignment = assign(db, row.task_id, student.id)
-            if body.extension_at:
-                assignment.extension_at = utc(body.extension_at)
+    elif row.kind == "withdrawal":
+        row.approval_effect = apply_withdrawal_decision(db, actor, course, row, student, body)
+    elif row.kind == "makeup":
+        row.approval_effect = apply_makeup_decision(db, row, body)
     row.status = "approved" if body.approved else "rejected"
     row.decision, row.decided_at, row.decided_by = body.decision, utc_now(), actor.id
-    event(db, actor, course.id, "request_decided", {"request_id": row.id, "before": before,
-                                                   "after": {"status": row.status, "decision": row.decision}}, row.task_id)
+    after = {"status": row.status, "decision": row.decision, "effect": row.approval_effect}
+    event(db, actor, course.id, "request_decided", {"request_id": row.id, "before": before, "after": after}, row.task_id)
     notify(db, course.id, [student.id], f"申请已处理：{row.decision}", row.task_id)
     return request_view(row, student.display_name)
 

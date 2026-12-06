@@ -7,7 +7,7 @@ import { BookOpen, ClipboardList, Megaphone, Settings, Users } from 'lucide-vue-
 import SectionTabs from '../workspace/SectionTabs.vue'
 import { courses as workspaceCourses } from '../api/courses.js'
 import DefinitionForm from './DefinitionForm.vue'
-import { at, attendanceStates, iso, joinLabels, lab, labPath, requestLabels, stateLabels } from './labApi.js'
+import { at, attendanceStates, dateField, iso, joinLabels, lab, labPath, requestLabels, stateLabels } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
 
 const props = defineProps({ id: Number, courses: { type: Array, default: () => [] }, initialTab: String })
@@ -100,19 +100,29 @@ function generate() {
 }
 
 function editDecision(row) {
-  decision.value = { id: row.id, approved: row.status !== 'rejected', decision: '', makeup_id: null, extension_at: '', attendance_status: null }
+  decision.value = {
+    id: row.id, approved: row.status !== 'rejected', decision: '', makeup_id: row.makeup_id ?? null,
+    extension_at: '', attendance_status: null,
+    legacy_makeup: row.legacy_makeup ? { meeting_id: null, restore_extension: false, extension_at: '' } : null,
+  }
   makeup.value = []
   if (row.kind === 'makeup') {
     run(async () => {
       const task = await lab('/tasks/' + row.task_id)
       makeup.value = task.meetings.filter((item) => item.kind === 'makeup')
+      if (decision.value?.id === row.id && row.extension_at === task.participant_settings[row.student_id]?.extension_at) {
+        decision.value.extension_at = dateField(row.extension_at)
+      }
     })
   }
 }
 
 function submitDecision() {
-  const { id, ...body } = decision.value
-  return change('/requests/' + id, 'PUT', { ...body, extension_at: iso(body.extension_at) },
+  const { id, legacy_makeup, ...body } = decision.value
+  const previous = legacy_makeup && { ...legacy_makeup, extension_at: iso(legacy_makeup.extension_at) }
+  return change('/requests/' + id, 'PUT', {
+    ...body, extension_at: iso(body.extension_at), legacy_makeup: previous,
+  },
     '申请已处理。', () => { decision.value = null })
 }
 
@@ -202,7 +212,7 @@ onMounted(() => run(async () => {
             <a v-if="row.evidence_id" :href="labPath + '/materials/' + row.evidence_id" download>下载证明材料</a>
             <p v-if="row.decision" class="lab-note">处理意见 {{ row.decision }}</p>
             <div v-if="course.teacher && !course.archived" class="controls">
-              <button class="secondary" @click="editDecision(row)">{{ row.status === 'pending' ? '处理申请' : '更正处理结果' }}</button>
+              <button class="secondary" :disabled="busy" @click="editDecision(row)">{{ row.status === 'pending' ? '处理申请' : '更正处理结果' }}</button>
             </div>
             <form v-if="decision?.id === row.id" class="lab-form" @submit.prevent="submitDecision">
               <label>处理结果<select v-model="decision.approved"><option :value="true">批准</option><option :value="false">驳回</option></select></label>
@@ -212,6 +222,18 @@ onMounted(() => run(async () => {
                   <option v-for="item in attendanceStates" :key="item" :value="item">{{ stateLabels[item] }}</option>
                 </select>
               </label>
+              <fieldset v-if="decision.legacy_makeup" class="lab-form">
+                <legend>旧申请原安排</legend>
+                <label>从原补做名单移除<select v-model="decision.legacy_makeup.meeting_id" :disabled="busy">
+                  <option :value="null">保留现有名单</option>
+                  <option v-for="item in makeup.filter(item => item.students?.includes(row.student_id))"
+                    :key="item.id" :value="item.id">{{ item.label }}</option>
+                </select></label>
+                <label class="lab-check"><input v-model="decision.legacy_makeup.restore_extension" type="checkbox"> 恢复原个人截止时间</label>
+                <label v-if="decision.legacy_makeup.restore_extension">
+                  原个人截止时间（留空恢复任务截止时间）<input v-model="decision.legacy_makeup.extension_at" type="datetime-local">
+                </label>
+              </fieldset>
               <template v-if="row.kind === 'makeup' && decision.approved">
                 <label>补做课次<select v-model="decision.makeup_id" required><option :value="null">请选择已安排的补做课次</option>
                   <option v-for="item in makeup" :key="item.id" :value="item.id">{{ item.label }}</option></select></label>
