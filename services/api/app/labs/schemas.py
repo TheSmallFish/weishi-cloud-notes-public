@@ -107,12 +107,19 @@ class RequestInput(BaseModel):
     reason: Note
 
 
+class LegacyMakeupCorrection(BaseModel):
+    meeting_id: int | None = None
+    restore_extension: bool = False
+    extension_at: AwareDatetime | None = None
+
+
 class DecisionInput(BaseModel):
     approved: bool
     decision: Note
     attendance_status: AttendanceStatus | None = None
     makeup_id: int | None = None
     extension_at: AwareDatetime | None = None
+    legacy_makeup: LegacyMakeupCorrection | None = None
 
 
 QUIZ_MAX_OPTIONS = 8

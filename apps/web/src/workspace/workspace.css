@@ -20,6 +20,7 @@
   white-space: nowrap;
 }
 
+:root:has(.workspace-page) { scrollbar-gutter: stable; }
 .page.workspace-page { display: block; padding: 0; }
 .shell { display: grid; grid-template-columns: var(--shell-width) minmax(0, 1fr); width: 100%; min-height: 100dvh; }
 .shell--desktop { --settings-column-min: 250px; }
@@ -154,7 +155,7 @@
 .work-dot { width: 7px; height: 7px; border-radius: 50%; background: #326cce; flex: 0 0 auto; }
 .workspace-sections {
   display: flex; gap: 5px; max-width: 100%; overflow-x: auto; padding: 4px;
-  background: #eaf0f9; border-radius: 11px; scrollbar-width: thin;
+  background: var(--section-tab-fill); border-radius: 11px; scrollbar-width: thin;
 }
 .workspace-sections button {
   display: inline-flex; justify-content: center; align-items: center; gap: 7px;
@@ -163,6 +164,16 @@
 }
 .workspace-sections button[aria-current="page"] { color: var(--accent); background: #fff; box-shadow: var(--workspace-shadow); }
 .workspace-sections button:hover { color: var(--accent); }
+.workspace-dialog {
+  width: min(calc(100% - 28px), var(--workspace-dialog-width, 480px));
+  max-height: min(84dvh, 640px); padding: 0; overflow: auto;
+  border: 1px solid var(--line); border-radius: 20px; background: var(--paper); color: var(--ink);
+  box-shadow: 0 24px 75px #10274642;
+}
+.workspace-dialog::backdrop { background: #10274675; }
+.workspace-dialog__body { display: grid; gap: 14px; padding: clamp(16px, 4vw, 26px); overflow-wrap: anywhere; }
+.workspace-dialog h2 { font-size: 21px; }
+.workspace-dialog__actions { justify-content: flex-end; }
 .lab-context {
   display: flex; gap: 13px; align-items: flex-start; padding: clamp(14px, 2.5vw, 26px); min-width: 0;
   background: #fff; border: 1px solid var(--line); border-radius: var(--workspace-radius);

@@ -202,9 +202,9 @@ watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate:
         </div>
       </PagedList>
     </div>
-    <dialog ref="confirmation" class="course-dialog" aria-labelledby="join-title"
+    <dialog ref="confirmation" class="workspace-dialog course-dialog" aria-labelledby="join-title"
       @close="selection = null" @cancel="busy && $event.preventDefault()">
-      <div v-if="selection" class="course-dialog__body">
+      <div v-if="selection" class="workspace-dialog__body">
         <h2 id="join-title">确认选课</h2>
         <div>
           <h3>{{ selection.preview.course.name }}</h3>
@@ -222,7 +222,7 @@ watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate:
         </div>
         <p v-else>{{ selection.preview.scheduled_count ? '已发布课次暂未发现时间重叠。' : '暂无可核对的已发布课次。' }}</p>
         <p v-if="error" role="alert" class="error">{{ error }}</p>
-        <div class="controls course-dialog__actions">
+        <div class="controls workspace-dialog__actions">
           <button class="secondary" type="button" autofocus :disabled="busy" @click="confirmation.close()">取消</button>
           <button class="primary lab-inline" type="button" :disabled="busy" @click="confirmJoin">
             {{ selection.preview.conflict_count ? '仍然加入' : '确认加入' }}
@@ -249,20 +249,11 @@ article button,.reload { justify-self: start; }
 .courses label { margin: 0; }
 label input,label select,label textarea { display: block; width: 100%; margin-top: 4px; }
 select { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--paper); }
-.course-dialog {
-  width: min(calc(100% - 28px), 480px); max-height: min(84dvh, 640px); padding: 0; overflow: auto;
-  border: 1px solid var(--line); border-radius: 20px; background: var(--paper); color: var(--ink);
-  box-shadow: 0 24px 75px #10274642;
-}
-.course-dialog::backdrop { background: #10274675; }
-.course-dialog__body { display: grid; gap: 14px; padding: clamp(16px, 4vw, 26px); overflow-wrap: anywhere; }
-.course-dialog h2 { font-size: 21px; }
 .course-dialog h3 { font-size: 17px; margin: 0; }
 .course-dialog p { color: var(--muted); }
 .course-dialog__warning { border-radius: 10px; background: #fff5e5; color: #704615; padding: 12px; font-size: 14px; }
 .course-dialog__warning ul { margin-block: 6px; padding-inline-start: 18px; }
 .course-dialog__warning p { color: inherit; }
-.course-dialog__actions { justify-content: flex-end; }
 .quick-form { display: flex; gap: 10px; align-items: end; }
 .quick-form label { flex: 1; }
 .enrol-section { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; padding: clamp(14px, 2.6vw, 25px); }

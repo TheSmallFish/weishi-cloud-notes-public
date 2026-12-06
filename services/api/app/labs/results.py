@@ -119,6 +119,7 @@ def progress(db, actor, task_id, scope="all"):
             {"label": meeting.label,
              "status": attendance_status(checkins.get((meeting.id, student.id)), meeting)}
             for meeting in meetings if meeting.students is None or student.id in meeting.students
+            or (meeting.id, student.id) in checkins
         ]
         rows.append({"student": student.display_name, "personnel_id": student.personnel_id, "historical": left_at is not None,
                      "exempt": assignment.exempt, "state": state, "score": score,

@@ -1,4 +1,5 @@
 import secrets
+from collections import defaultdict
 
 from sqlalchemy import select
 
@@ -6,6 +7,7 @@ from ..accounts.models import Account, Role
 from .access import active_course, fail, require_role, student_task, task_scope, timestamp, utc, utc_now, writable_task
 from .events import event, notify, task_students
 from .models import Checkin, ClassMeeting, Participation, Quiz, QuizAttempt, QuizBankQuestion
+from .request_effects import release_manual_roster
 
 
 SIGN_IN_CODE_BYTES = 4
@@ -28,21 +30,32 @@ def attendance_status(row, meeting):
 
 def meetings_for(db, task, actor, teacher):
     items = db.scalars(select(ClassMeeting).where(ClassMeeting.task_id == task.id).order_by(ClassMeeting.starts_at))
+    checkins = select(Checkin).join(ClassMeeting).where(ClassMeeting.task_id == task.id)
+    if not teacher:
+        checkins = checkins.where(Checkin.student_id == actor.id)
+    by_meeting = defaultdict(dict)
+    for record in db.scalars(checkins):
+        by_meeting[record.meeting_id][record.student_id] = record
     result = []
     for meeting in items:
+        records = by_meeting.get(meeting.id, {})
         if teacher:
-            assigned = task_students(db, task.id) if meeting.students is None else meeting.students
-            roster = db.execute(select(Account.id, Account.display_name).where(Account.id.in_(assigned))).all()
+            assigned = set(task_students(db, task.id) if meeting.students is None else meeting.students)
+            roster = db.execute(select(Account.id, Account.display_name)
+                                .where(Account.id.in_(assigned | records.keys())).order_by(Account.id)).all()
             view = meeting_view(meeting, True)
             view["roster"] = [
-                {"id": account_id, "name": name,
-                 "status": attendance_status(db.get(Checkin, (meeting.id, account_id)), meeting)}
+                {"id": account_id, "name": name, "historical": account_id not in assigned,
+                 "status": attendance_status(records.get(account_id), meeting)}
                 for account_id, name in roster
             ]
             result.append(view)
-        elif meeting.students is None or actor.id in meeting.students:
-            status = attendance_status(db.get(Checkin, (meeting.id, actor.id)), meeting)
-            result.append(meeting_view(meeting, False, status))
+        else:
+            assigned = meeting.students is None or actor.id in meeting.students
+            record = records.get(actor.id)
+            if assigned or record is not None:
+                result.append({**meeting_view(meeting, False, attendance_status(record, meeting)),
+                               "historical": not assigned})
     return result
 
 
@@ -61,10 +74,15 @@ def save_meeting(db, actor, task_id, body, meeting_id=None):
             fail("NOT_FOUND", 404)
         if not body.reason:
             fail("REASON_REQUIRED", 422)
-        if body.students is not None and db.scalar(select(Checkin.student_id).where(
-            Checkin.meeting_id == row.id, Checkin.student_id.not_in(body.students),
-        ).limit(1)) is not None:
-            fail("ATTENDANCE_ROSTER_LOCKED")
+        if body.students is not None:
+            removed = select(Checkin.student_id).where(
+                Checkin.meeting_id == row.id, Checkin.student_id.not_in(body.students),
+            )
+            if row.students is not None:
+                removed = removed.where(Checkin.student_id.in_(row.students))
+            if db.scalar(removed.limit(1)) is not None:
+                fail("ATTENDANCE_ROSTER_LOCKED")
+        release_manual_roster(db, row, body.students)
         previous = meeting_view(row, True)
     else:
         row = ClassMeeting(task_id=task_id)
@@ -84,11 +102,13 @@ def save_meeting(db, actor, task_id, body, meeting_id=None):
 def check_in(db, actor, task_id, meeting_id, code):
     task, course, member, _ = student_task(db, actor, task_id, lock=True)
     meeting = db.get(ClassMeeting, meeting_id)
-    if meeting is None or meeting.task_id != task.id or (meeting.students is not None and actor.id not in meeting.students):
+    if meeting is None or meeting.task_id != task.id:
         fail("NOT_FOUND", 404)
     row = db.get(Checkin, (meeting.id, actor.id))
     if row is not None:
         return {"status": row.status, "saved_at": timestamp(row.updated_at)}
+    if meeting.students is not None and actor.id not in meeting.students:
+        fail("NOT_FOUND", 404)
     writable_task(task, course, member)
     now = utc_now()
     if not meeting.opens_at <= now < meeting.closes_at or not secrets.compare_digest(meeting.code.encode(), code.encode()):
@@ -98,11 +118,11 @@ def check_in(db, actor, task_id, meeting_id, code):
 
 
 def set_attendance(db, actor, course, meeting, student_id, status, reason):
-    if db.get(Participation, (meeting.task_id, student_id)) is None or (
-        meeting.students is not None and student_id not in meeting.students
-    ):
-        fail("INVALID_PARTICIPANTS", 422)
     row = db.get(Checkin, (meeting.id, student_id))
+    if row is None and (db.get(Participation, (meeting.task_id, student_id)) is None or (
+        meeting.students is not None and student_id not in meeting.students
+    )):
+        fail("INVALID_PARTICIPANTS", 422)
     before = row.status if row else None
     if row is None:
         row = Checkin(meeting_id=meeting.id, student_id=student_id)

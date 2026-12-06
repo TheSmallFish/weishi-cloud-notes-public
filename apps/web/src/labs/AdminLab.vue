@@ -1,9 +1,9 @@
 <script setup>
 import { confirmBatch } from '../api/request.js'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
-import PagedList from '../workspace/PagedList.vue'
+import PagedList, { TABLE_PAGE_SIZE } from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
-import { nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, ref, watch } from 'vue'
 import { ChevronRight, ClipboardList, Download, FileSpreadsheet, Layers, Upload } from 'lucide-vue-next'
 import SectionTabs from '../workspace/SectionTabs.vue'
 import DefinitionForm from './DefinitionForm.vue'
@@ -20,6 +20,12 @@ const file = ref(null)
 const limits = ref(null)
 const confirming = ref(false)
 const current = ref(null)
+const errorsOnly = ref(false)
+const previewRows = computed(() => {
+  const rows = current.value?.rows ?? []
+  return errorsOnly.value ? rows.filter(row => row.action === 'error') : rows
+})
+watch(() => current.value?.id, () => { errorsOnly.value = false })
 const history = ref([])
 const nextBefore = ref(null)
 const previewPanel = ref(null)
@@ -157,23 +163,29 @@ onMounted(async () => {
         <div class="lab-head"><h2>批次 {{ current.id }} · {{ categoryLabels[current.category] }}</h2>
           <span class="lab-state">{{ batchStatus(current) }}</span></div>
         <div class="lab-chips"><span v-for="(count, key) in current.counts" :key="key">{{ actionLabels[key] }} {{ count }}</span></div>
-        <div class="lab-table-wrap scroll-region" tabindex="0" aria-label="导入预检明细">
-          <table class="lab-table">
-            <thead><tr><th>行号</th><th>标识</th><th>结果</th><th>预检内容</th></tr></thead>
-            <tbody><tr v-for="row in current.rows" :key="row.row">
-              <td>{{ row.row }}</td><td>{{ row.identity }}</td><td>{{ actionLabels[row.action] }}</td>
-              <td>
-                <p v-for="item in row.errors" :key="item.field + item.message">{{ fieldName(item.field) }} · {{ item.message }}</p>
-                <details v-if="!row.errors.length"><summary>查看字段</summary>
-                  <template v-for="(value, field) in row.input" :key="field">
-                    <p v-if="field !== 'personnel_id' || value !== row.input.login_name">{{ fieldName(field) }} · {{ value }}</p>
-                  </template>
-                  <p v-if="row.before" class="lab-note">现有 {{ row.before.display_name ?? row.before.name }}</p>
-                </details>
-              </td>
-            </tr></tbody>
-          </table>
-        </div>
+        <label v-if="current.counts.error" class="lab-check">
+          <input v-model="errorsOnly" type="checkbox"> 只看错误
+        </label>
+        <PagedList :items="previewRows" :size="TABLE_PAGE_SIZE" label="预检明细分页"
+          :reset-key="current.id + ':' + errorsOnly" v-slot="{ rows }">
+          <div :key="rows[0].row" class="lab-table-wrap scroll-region" tabindex="0" aria-label="导入预检明细">
+            <table class="lab-table">
+              <thead><tr><th>行号</th><th>标识</th><th>结果</th><th>预检内容</th></tr></thead>
+              <tbody><tr v-for="row in rows" :key="row.row">
+                <td>{{ row.row }}</td><td>{{ row.identity }}</td><td>{{ actionLabels[row.action] }}</td>
+                <td>
+                  <p v-for="item in row.errors" :key="item.field + item.message">{{ fieldName(item.field) }} · {{ item.message }}</p>
+                  <details v-if="!row.errors.length"><summary>查看字段</summary>
+                    <template v-for="(value, field) in row.input" :key="field">
+                      <p v-if="field !== 'personnel_id' || value !== row.input.login_name">{{ fieldName(field) }} · {{ value }}</p>
+                    </template>
+                    <p v-if="row.before" class="lab-note">现有 {{ row.before.display_name ?? row.before.name }}</p>
+                  </details>
+                </td>
+              </tr></tbody>
+            </table>
+          </div>
+        </PagedList>
         <div class="controls">
           <button v-if="current.status === 'preview' && !current.counts.error" class="primary lab-inline" :disabled="busy" @click="confirm">{{ confirming ? '正在写入整批数据…' : '确认整批写入' }}</button>
           <a v-if="current.counts.error" class="lab-link" :href="labPath + '/imports/' + current.id + '/errors.csv'">下载错误清单</a>

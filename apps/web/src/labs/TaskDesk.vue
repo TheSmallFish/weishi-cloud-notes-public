@@ -1,7 +1,7 @@
 <script setup>
 import { downloadFile } from '../api/request.js'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
-import PagedList from '../workspace/PagedList.vue'
+import PagedList, { TABLE_PAGE_SIZE } from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import { computed, onMounted, ref } from 'vue'
 import { BookOpen, CalendarCheck, ChartNoAxesColumn, ClipboardCheck, FilePenLine, ListChecks, NotebookPen, Ruler } from 'lucide-vue-next'
@@ -272,14 +272,17 @@ onMounted(() => run(refresh))
         <template v-if="progress">
           <div v-if="task.teacher" class="lab-chips"><span v-for="(label, key) in progressLabels" :key="key" class="lab-state">{{ label }} {{ progress.counts[key] }}</span></div>
           <p class="lab-meta">{{ progress.grade_samples ? '报告均分 ' + progress.average.toFixed(2) + ' · ' + progress.grade_samples + ' 份' : '暂无已公布成绩' }}</p>
-          <div class="lab-table-wrap scroll-region" tabindex="0" aria-label="实验进度表"><table class="lab-table">
-            <thead><tr><th>学生</th><th>考勤</th><th>小测</th><th>报告</th><th>已公布成绩</th></tr></thead>
-            <tbody><tr v-for="row in progress.rows" :key="row.personnel_id">
-              <td>{{ row.student }}<small v-if="row.historical">（历史）</small></td>
-              <td><p v-for="item in row.attendance" :key="item.label">{{ item.label }} · {{ stateLabels[item.status] }}</p></td>
-              <td>{{ row.quiz_submitted ? '已交' : '未交' }}<template v-if="row.quiz_score !== null"> · {{ row.quiz_score }} 分</template></td>
-              <td>{{ stateLabels[row.state] }}</td><td>{{ row.score ?? '—' }}</td></tr></tbody>
-          </table></div>
+          <p v-if="!progress.rows.length" class="lab-note">当前范围暂无进度记录。</p>
+          <PagedList :items="progress.rows" :size="TABLE_PAGE_SIZE" label="实验进度分页" :reset-key="scope" v-slot="{ rows }">
+            <div :key="rows[0].personnel_id" class="lab-table-wrap scroll-region" tabindex="0" aria-label="实验进度表"><table class="lab-table">
+              <thead><tr><th>学生</th><th>考勤</th><th>小测</th><th>报告</th><th>已公布成绩</th></tr></thead>
+              <tbody><tr v-for="row in rows" :key="row.personnel_id">
+                <td>{{ row.student }}<small v-if="row.historical">（历史）</small></td>
+                <td><p v-for="(item, index) in row.attendance" :key="index">{{ item.label }} · {{ stateLabels[item.status] }}</p></td>
+                <td>{{ row.quiz_submitted ? '已交' : '未交' }}<template v-if="row.quiz_score !== null"> · {{ row.quiz_score }} 分</template></td>
+                <td>{{ stateLabels[row.state] }}</td><td>{{ row.score ?? '—' }}</td></tr></tbody>
+            </table></div>
+          </PagedList>
         </template>
       </template>
     </template>

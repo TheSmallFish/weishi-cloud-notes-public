@@ -385,6 +385,57 @@ class Check:
         assert call(version + "/report.pdf", teacher, raw=True) == pdf
         print("Targeted assignment, grouped scheduling, CSV/XLSX columns and PDF validation passed.")
 
+    def approval_corrections(self, teacher, student, student2, student_id, student2_id, course_id, task_id):
+        course = LAB + f"/courses/{course_id}"
+        definition = call(LAB + f"/tasks/{task_id}", teacher)["definition"]
+        task = call(course + "/tasks", teacher, "POST", {
+            "title": "补做更正联调", "detail": "核对审批更正和原有考勤", "definition": definition, "due_at": stamp(days=2),
+        })
+        target = LAB + f"/tasks/{task['id']}"
+        call(target + "/publish", teacher, "POST")
+        time_slot = {"kind": "makeup", "place": "教学实验室", "students": [],
+                     "starts_at": stamp(minutes=15), "opens_at": stamp(minutes=-5), "closes_at": stamp(minutes=50)}
+        old = call(target + "/meetings", teacher, "POST", {**time_slot, "label": "补做甲组"})
+        new = call(target + "/meetings", teacher, "POST", {**time_slot, "label": "补做乙组"})
+
+        participant = target + f"/participants/{student_id}"
+        original = call(participant, teacher, "PUT", {
+            "extension_at": stamp(days=3), "reason": "原个人延期",
+        })["extension_at"]
+        request = call(course + "/requests", student, "POST", {
+            "kind": "makeup", "task_id": task["id"], "reason": "申请补做",
+        })
+        decision = course + f"/requests/{request['id']}"
+        call(decision, teacher, "PUT", {
+            "approved": True, "decision": "批准甲组", "makeup_id": old["id"], "extension_at": stamp(days=4),
+        })
+        assert old["id"] in {meeting["id"] for meeting in call(target, student)["meetings"]}
+        call(decision, teacher, "PUT", {
+            "approved": True, "decision": "改为乙组", "makeup_id": new["id"], "extension_at": stamp(days=5),
+        })
+        assigned = call(target, student)
+        assert {meeting["id"] for meeting in assigned["meetings"]} == {new["id"]}
+        assert assigned["effective_due"] != original
+        checkin = target + f"/meetings/{new['id']}/checkin"
+        receipt = call(checkin, student, "POST", {"code": new["code"]})
+        call(decision, teacher, "PUT", {"approved": False, "decision": "撤销补做安排，保留已有考勤"})
+        corrected = call(target, student)
+        assert corrected["effective_due"] == original
+        assert [(row["id"], row["attendance"], row["historical"]) for row in corrected["meetings"]] == [
+            (new["id"], "present", True),
+        ]
+        assert call(checkin, student, "POST", {"code": new["code"]}) == receipt
+        changed_group = next(row for row in call(target, teacher)["meetings"] if row["id"] == new["id"])
+        assert student_id not in changed_group["students"]
+
+        withdrawal = call(course + "/requests", student2, "POST", {"kind": "withdrawal", "reason": "申请退课"})
+        decision = course + f"/requests/{withdrawal['id']}"
+        call(decision, teacher, "PUT", {"approved": True, "decision": "批准退课"})
+        assert not next(row for row in call(course, teacher)["members"] if row["id"] == student2_id)["active"]
+        call(decision, teacher, "PUT", {"approved": False, "decision": "更正为继续在课"})
+        assert next(row for row in call(course, teacher)["members"] if row["id"] == student2_id)["active"]
+        print("Makeup rescheduling, previous deadline, recorded attendance and withdrawal correction passed.")
+
     def session_actions(self, teacher, student, student2, outsider, student2_id, course_id, task_id):
         root = LAB + f"/tasks/{task_id}"
         slots = {"label": "第一场", "place": "实验楼 B201", "starts_at": stamp(minutes=10),
@@ -612,6 +663,7 @@ class Check:
             raise SystemExit("联调仅使用指定的本机独立演示库。")
         try:
             _, teacher, student, student2, outsider, student_id, student2_id, course_id, task_id = self.setup()
+            self.approval_corrections(teacher, student, student2, student_id, student2_id, course_id, task_id)
             self.join_confirmation(teacher, student, task_id)
             self.targeted_review(teacher, student, student2, student_id, student2_id, course_id, task_id)
             checkin, code, receipt, quiz, submitted_at = self.session_actions(

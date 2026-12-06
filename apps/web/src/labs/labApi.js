@@ -59,6 +59,7 @@ const errors = {
   ATTENDANCE_ROSTER_LOCKED: '本课次已有考勤记录。请保留已记录考勤的学生，可为其他学生另排课次。',
   ATTENDANCE_REVIEW_REQUIRED: '请选择本次更正后的正式考勤状态。',
   CHECKIN_INVALID: '请核对签到码和开放时段。', MAKEUP_REQUIRED: '请选择属于原实验的补做课次。',
+  LEGACY_MAKEUP_REVIEW_REQUIRED: '请核对旧申请的原补做名单和个人截止时间。',
   QUIZ_IMPORT_ROWS: '请修正表格中的问题后重新导入。',
   QUIZ_NOT_OPEN: '小测当前未开放。', QUIZ_INCOMPLETE: '请先完成所有题目。',
   QUIZ_ALREADY_SUBMITTED: '答卷已经正式提交。', QUIZ_PUBLISHED: '小测已经发布。',

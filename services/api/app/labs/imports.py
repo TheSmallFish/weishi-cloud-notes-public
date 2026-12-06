@@ -14,7 +14,7 @@ from openpyxl.utils.exceptions import InvalidFileException
 from pydantic import ValidationError
 from sqlalchemy import func, select
 
-from ..accounts.management import create_account, require_administrator, update_account
+from ..accounts.management import create_account, prepare_account_password, require_administrator, update_account
 from ..accounts.management_schemas import AccountChanges, ManagedAccount, NewAccount
 from ..accounts.models import Account, Role
 from ..accounts.router import read_session, require_token
@@ -279,18 +279,18 @@ def preview(db, actor, category, term, filename, data):
 
 def lookup(db, actor, batch_id, *, lock=False):
     require_role(actor, Role.ADMIN)
-    batch = db.get(ImportBatch, batch_id, with_for_update=lock)
+    batch = db.get(ImportBatch, batch_id, with_for_update=lock, populate_existing=lock)
     if batch is None or batch.operator_id != actor.id:
         fail("NOT_FOUND", 404)
     return batch
 
 
-def apply_row(db, actor, category, term, operation):
+def apply_row(db, actor, category, term, operation, prepared_passwords):
     reason = "教学基础数据导入"
     if category == "people":
         person, body = operation
         if person is None:
-            create_account(db, actor, body)
+            create_account(db, actor, body, prepared_password=next(prepared_passwords))
         else:
             update_account(db, actor, person.id, AccountChanges.model_validate(body.model_dump()))
     elif category == "courses":
@@ -318,7 +318,19 @@ def apply_row(db, actor, category, term, operation):
 
 def confirm(db, actor, batch_id, request):
     token, _ = read_session(request, mutation=True)
-    require_administrator(db, require_token(token), mutation=True)
+    token = require_token(token)
+    require_administrator(db, token, mutation=False)
+    batch = lookup(db, actor, batch_id)
+    if batch.status == "confirmed":
+        return batch_view(batch)
+    counts = batch.preview["counts"]
+    new_accounts = counts["new"] if batch.category == "people" and not counts["error"] else 0
+    if new_accounts:
+        # Release the read connection before hashing. Authorization and the preview are checked again under locks.
+        db.rollback()
+    prepared_passwords = iter([prepare_account_password() for _ in range(new_accounts)])
+
+    actor = require_administrator(db, token, mutation=True)
     batch = lookup(db, actor, batch_id, lock=True)
     if batch.status == "confirmed":
         return batch_view(batch)
@@ -334,7 +346,7 @@ def confirm(db, actor, batch_id, request):
     if result["counts"]["error"]:
         fail("IMPORT_INVALID", 422)
     for operation in operations:
-        apply_row(db, actor, batch.category, batch.term, operation)
+        apply_row(db, actor, batch.category, batch.term, operation, prepared_passwords)
     batch.status = "confirmed"
     batch.confirmed_at = utc_now()
     return batch_view(batch)
