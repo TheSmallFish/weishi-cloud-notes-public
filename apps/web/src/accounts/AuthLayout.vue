@@ -108,4 +108,11 @@ defineProps({ embedded: Boolean })
   .auth-form { padding: clamp(14px, 4dvh, 24px) clamp(20px, 4vw, 42px); }
   .auth-form :deep(h1) { margin-bottom: 12px; }
 }
+@media (max-width: 559px) and (max-height: 600px) {
+  .auth-visual { min-height: clamp(124px, 29dvh, 168px); }
+  .auth-visual__photo { object-position: 50% 48%; }
+  .auth-identity { padding-block: 14px; }
+  .auth-form { padding-block: 16px; }
+  .auth-form :deep(h1) { margin-bottom: 12px; }
+}
 </style>
