@@ -12,6 +12,8 @@ const SAVE_DELAY_MS = 2_000
 const copy = (data) => JSON.parse(JSON.stringify(data))
 const record = ref(copy(props.task.journal))
 const writable = computed(() => props.task.active && !props.task.archived && props.task.status === 'published')
+const atReadingLimit = computed(() => record.value.rows.length >= props.task.journal_row_limit)
+const overReadingLimit = computed(() => record.value.rows.length > props.task.journal_row_limit)
 let restored = false
 try {
   const local = localStorage.getItem(storageKey)
@@ -23,6 +25,7 @@ const state = ref(restored ? '已恢复本机草稿' : record.value.saved_at ? '
 const error = ref('')
 const file = ref(null)
 const photoPreview = ref('')
+const photoUploadPanel = ref(null)
 const uploading = ref(false)
 const readingsTable = ref(null)
 let version = 0
@@ -48,7 +51,7 @@ watch(record, () => {
 }, { deep: true, flush: 'sync' })
 
 async function save() {
-  if (busy.value || !writable.value || conflict.value) return
+  if (busy.value || !writable.value || conflict.value || overReadingLimit.value) return
   clearTimeout(timer)
   busy.value = true
   state.value = '正在保存…'
@@ -93,17 +96,22 @@ function resolve(keepLocal) {
   else { clearLocal(); state.value = '已载入服务端记录' }
 }
 async function add() {
+  if (!writable.value || atReadingLimit.value) return
   record.value.rows.push({ values: Object.fromEntries(props.task.definition.fields.map((field) => [field.key, null])), note: '' })
   await nextTick()
   const table = readingsTable.value
   table?.querySelector('tbody tr:last-child input')?.focus({ preventScroll: true })
   if (table) table.scrollTop = table.scrollHeight
 }
-function choose(event) {
-  if (photoPreview.value) URL.revokeObjectURL(photoPreview.value)
-  file.value = event.target.files[0] ?? null
-  photoPreview.value = file.value ? URL.createObjectURL(file.value) : ''
+async function choose(event) {
+  const selected = event.target.files[0]
   event.target.value = ''
+  if (!selected) return
+  if (photoPreview.value) URL.revokeObjectURL(photoPreview.value)
+  file.value = selected
+  photoPreview.value = URL.createObjectURL(selected)
+  await nextTick()
+  photoUploadPanel.value?.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' })
 }
 async function send() {
   if (!file.value || uploading.value) return
@@ -172,15 +180,22 @@ onBeforeUnmount(() => {
             <template v-else>{{ row.values[field.key] }}</template>
           </td>
           <td><input v-if="writable" v-model="row.note" aria-label="本行备注"><template v-else>{{ row.note }}</template></td>
-          <td v-if="writable"><button class="quiet" @click="record.rows.splice(index, 1)">移除</button></td>
+          <td v-if="writable" class="lab-reading-operation"><button class="quiet" @click="record.rows.splice(index, 1)">移除</button></td>
         </tr>
       </tbody>
     </table></div>
     <label>实验备注<textarea v-model="record.notes" rows="3" :disabled="!writable"
       placeholder="记录测量条件、异常情况或补充说明"></textarea></label>
     <div class="controls">
-      <button v-if="writable" class="secondary" @click="add">新增读数</button>
-      <button v-if="writable" class="primary lab-inline" :disabled="busy || !!conflict" @click="save">保存记录</button>
+      <div v-if="writable" class="lab-reading-actions">
+        <button class="secondary" :disabled="atReadingLimit" aria-describedby="journal-reading-limit" @click="add">新增读数</button>
+        <span id="journal-reading-limit" class="lab-note" role="status">
+          {{ record.rows.length }}/{{ task.journal_row_limit }} 行
+          <template v-if="overReadingLimit">，请移除超出上限的读数后保存。</template>
+          <template v-else-if="atReadingLimit">，已达上限。</template>
+        </span>
+      </div>
+      <button v-if="writable" class="primary lab-inline" :disabled="busy || !!conflict || overReadingLimit" @click="save">保存记录</button>
       <a class="lab-link" :href="labPath + '/tasks/' + task.id + '/readings.csv'">导出已保存读数 CSV</a>
     </div>
     <ReadingChart :fields="task.definition.fields" :rows="record.rows" :export-path="labPath + '/tasks/' + task.id + '/chart.svg'" />
@@ -190,7 +205,7 @@ onBeforeUnmount(() => {
         <label>拍照<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" @change="choose"></label>
         <label>选择图片<input type="file" accept="image/jpeg,image/png,image/webp" @change="choose"></label>
       </div>
-      <div v-if="file" class="lab-files"><figure><img :src="photoPreview" alt="待上传图片预览"><figcaption>{{ file.name }}</figcaption></figure>
+      <div v-if="file" ref="photoUploadPanel" class="lab-files lab-photo-preview"><figure><img :src="photoPreview" alt="待上传图片预览"><figcaption>{{ file.name }}</figcaption></figure>
         <button class="secondary" :disabled="uploading" @click="send">{{ uploading ? '正在上传…' : '上传或重试' }}</button></div>
       <div class="scroll-region lab-files" tabindex="0" aria-label="实验照片">
         <figure v-for="item in task.images" :key="item.id"><a :href="labPath + '/materials/' + item.id">
