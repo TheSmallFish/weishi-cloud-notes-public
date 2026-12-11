@@ -1,18 +1,28 @@
+from contextlib import asynccontextmanager
+
 from fastapi import FastAPI, Request, status
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from sqlalchemy.exc import SQLAlchemyError
+from starlette.concurrency import run_in_threadpool
 
 from .accounts.management import ManagementFailure
 from .accounts.management_router import management_error, router as management_router
 from .accounts.router import router as accounts_router
 from .courses.router import router as courses_router
+from .database import verify_database_schema
 from .labs.router import router as labs_router
 from .system import router as system_router
 from .workspace import mount_assets, router as workspace_router
 
 
-app = FastAPI(title="唯实云记")
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    await run_in_threadpool(verify_database_schema)
+    yield
+
+
+app = FastAPI(title="唯实云记", lifespan=lifespan)
 app.include_router(system_router)
 app.include_router(accounts_router)
 app.include_router(management_router)
