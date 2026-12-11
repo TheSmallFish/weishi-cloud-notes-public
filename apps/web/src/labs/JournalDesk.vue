@@ -106,7 +106,7 @@ async function add() {
 async function choose(event) {
   const selected = event.target.files[0]
   event.target.value = ''
-  if (!selected) return
+  if (!selected || uploading.value) return
   if (photoPreview.value) URL.revokeObjectURL(photoPreview.value)
   file.value = selected
   photoPreview.value = URL.createObjectURL(selected)
@@ -202,8 +202,8 @@ onBeforeUnmount(() => {
     <section class="lab-inset lab-upload">
       <h3>现场照片</h3>
       <div v-if="writable" class="lab-chips">
-        <label>拍照<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" @change="choose"></label>
-        <label>选择图片<input type="file" accept="image/jpeg,image/png,image/webp" @change="choose"></label>
+        <label>拍照<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" :disabled="uploading" @change="choose"></label>
+        <label>选择图片<input type="file" accept="image/jpeg,image/png,image/webp" :disabled="uploading" @change="choose"></label>
       </div>
       <div v-if="file" ref="photoUploadPanel" class="lab-files lab-photo-preview"><figure><img :src="photoPreview" alt="待上传图片预览"><figcaption>{{ file.name }}</figcaption></figure>
         <button class="secondary" :disabled="uploading" @click="send">{{ uploading ? '正在上传…' : '上传或重试' }}</button></div>

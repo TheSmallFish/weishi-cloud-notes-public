@@ -266,10 +266,7 @@
     min-width: 0; flex-direction: column; justify-content: center; gap: 3px;
     color: var(--muted); text-align: center; padding: 5px 2px; min-height: 52px; font-size: 11px;
   }
-  .shell--adaptive .workspace-sections { flex-wrap: wrap; overflow-x: visible; }
-  .shell--adaptive .workspace-sections button {
-    max-width: 100%; white-space: normal; overflow-wrap: anywhere;
-  }
+  .shell--adaptive .workspace-sections button { gap: 5px; padding-inline: 9px; }
   .shell--adaptive .workspace-sections button svg { flex-shrink: 0; }
   .shell--adaptive .shell-tabs__compact { display: block; white-space: nowrap; }
   .shell--adaptive .shell-tabs button[aria-current="page"], .shell--adaptive .shell-tabs button:hover {
