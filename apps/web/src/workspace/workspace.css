@@ -199,6 +199,9 @@
 .lab-context__tags { display: flex; flex-wrap: wrap; gap: 4px; margin-left: auto; }
 .lab-return { min-height: 35px; justify-self: start; padding-inline: 9px; }
 .workspace-page .lab-preview-heading { scroll-margin-top: calc(var(--shell-header-height) + 12px); }
+.workspace-page .lab-photo-preview {
+  scroll-margin-block: calc(var(--shell-header-height) + 12px) calc(var(--shell-bottom-inset, 0px) + 12px);
+}
 .lab-space .lab-card--target { border-color: #82a8e5; background: #f6faff; }
 
 .work-mobile-switch, .work-mobile-links { display: flex; align-items: stretch; gap: 5px; }
@@ -243,7 +246,11 @@
 }
 
 @media (max-width: 800px) {
-  .shell--adaptive { --shell-header-height: 53px; display: block; padding-bottom: calc(63px + max(5px, env(safe-area-inset-bottom))); }
+  .shell--adaptive {
+    --shell-header-height: 53px;
+    --shell-bottom-inset: calc(63px + max(5px, env(safe-area-inset-bottom)));
+    display: block; padding-bottom: var(--shell-bottom-inset);
+  }
   .shell--adaptive .shell-nav {
     position: fixed; z-index: 3; inset: auto 0 0; height: auto; padding: 4px 8px max(5px, env(safe-area-inset-bottom));
     background: #fff; color: var(--ink); border-top: 1px solid var(--line); box-shadow: 0 -3px 14px #1e3a6310;
@@ -259,6 +266,8 @@
     min-width: 0; flex-direction: column; justify-content: center; gap: 3px;
     color: var(--muted); text-align: center; padding: 5px 2px; min-height: 52px; font-size: 11px;
   }
+  .shell--adaptive .workspace-sections button { gap: 5px; padding-inline: 9px; }
+  .shell--adaptive .workspace-sections button svg { flex-shrink: 0; }
   .shell--adaptive .shell-tabs__compact { display: block; white-space: nowrap; }
   .shell--adaptive .shell-tabs button[aria-current="page"], .shell--adaptive .shell-tabs button:hover {
     color: #1e51a0; box-shadow: none; background: #edf4ff;

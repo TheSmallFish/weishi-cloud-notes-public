@@ -162,9 +162,12 @@ class Reading(BaseModel):
     note: KeyText = ""
 
 
+JOURNAL_MAX_ROWS = 700
+
+
 class JournalInput(BaseModel):
     revision: int = Field(ge=0)
-    rows: list[Reading] = Field(max_length=700)
+    rows: list[Reading] = Field(max_length=JOURNAL_MAX_ROWS)
     steps: set[int] = Field(max_length=80)
     notes: KeyText = ""
 

@@ -1,4 +1,5 @@
 from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import load_only
 
 from ..accounts.models import Account, AccountRole, Role
 from ..courses.service import student_workspace, teacher_workspace
@@ -20,9 +21,12 @@ def item(kind, course, *, task=None, tab=None, at=None, **details):
 
 
 def student_actions(db, actor, courses, tasks, assignments, now):
-    reports = {row.task_id: row for row in db.scalars(select(Report).where(
-        Report.task_id.in_(tasks), Report.student_id == actor.id,
-    ))}
+    report_query = (
+        select(Report)
+        .options(load_only(Report.task_id, Report.state, Report.return_due))
+        .where(Report.task_id.in_(tasks), Report.student_id == actor.id)
+    )
+    reports = {row.task_id: row for row in db.scalars(report_query)}
     actions = []
     for task_id, task in tasks.items():
         assignment = assignments[task_id]
@@ -100,7 +104,10 @@ def admin_overview(db, actor):
 def home(db, actor, role):
     require_role(actor, role)
     teacher = role == Role.TEACHER
-    workspace = teacher_workspace(db, actor) if teacher else student_workspace(db, actor, "")
+    workspace = (
+        teacher_workspace(db, actor) if teacher
+        else student_workspace(db, actor, "", include_available=False)
+    )
     courses = {course.id: course for course in workspace.mine if not (course.archived or course.historical)}
     query = select(Task).where(Task.course_id.in_(courses)).order_by(Task.id.desc())
     now = utc_now()

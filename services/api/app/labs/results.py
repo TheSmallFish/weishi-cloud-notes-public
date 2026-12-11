@@ -19,6 +19,7 @@ from .journal import journal_data, materials_for
 from .models import Checkin, ClassMeeting, Journal, Material, Participation, Quiz, QuizAttempt, Report, ReportVersion, Review, TeachingEvent
 from .planning import task_view
 from .reports import receipt, report_view, version_scope
+from .schemas import JOURNAL_MAX_ROWS
 from .sessions import attendance_status, meetings_for, quiz_view
 
 
@@ -71,6 +72,7 @@ def task_detail(db, actor, task_id):
         result["participants"] = list(result["participant_settings"])
     else:
         result["journal"] = journal_data(db.get(Journal, (task.id, actor.id)))
+        result["journal_row_limit"] = JOURNAL_MAX_ROWS
         result["images"] = materials_for(db, task.id, "journal", actor.id)
         result["report_files"] = materials_for(db, task.id, "report", actor.id)
         result["report"] = report_view(report)

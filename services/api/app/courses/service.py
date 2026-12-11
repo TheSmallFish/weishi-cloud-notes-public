@@ -46,12 +46,17 @@ def teacher_workspace(database: Session, teacher: Account) -> CourseWorkspace:
     ], available=[])
 
 
-def student_workspace(database: Session, student: Account, q: str) -> CourseWorkspace:
+def student_workspace(
+    database: Session, student: Account, q: str, *, include_available: bool = True,
+) -> CourseWorkspace:
+    visible = CourseMember.account_id.is_not(None)
+    if include_available:
+        visible = or_(visible, and_(Course.join_mode == JoinMode.OPEN, Course.archived_at.is_(None)))
     results = database.execute(
         select(Course, Account.display_name, CourseMember.account_id, CourseMember.left_at)
         .join(Account, Account.id == Course.teacher_id)
         .outerjoin(CourseMember, and_(CourseMember.course_id == Course.id, CourseMember.account_id == student.id))
-        .where(or_(CourseMember.account_id.is_not(None), and_(Course.join_mode == JoinMode.OPEN, Course.archived_at.is_(None))))
+        .where(visible)
         .order_by(Course.id.desc())
     )
     mine = []
