@@ -34,7 +34,11 @@
 .lab-table th { position: sticky; top: 0; z-index: 1; background: var(--sky); white-space: nowrap; }
 .lab-table td { overflow-wrap: anywhere; }
 .lab-table td > input { min-width: 94px; }
+.lab-reading-operation { width: 1%; }
+.lab-reading-operation button { white-space: nowrap; }
+.lab-reading-actions { display: flex; align-items: center; gap: 8px 12px; flex-wrap: wrap; }
 .lab-files { display: flex; gap: 12px; flex-wrap: wrap; }
+.lab-photo-preview { align-items: center; }
 .lab-files figure { max-width: 140px; margin: 0; overflow-wrap: anywhere; }
 .lab-files img { width: 140px; height: 93px; object-fit: cover; border-radius: 7px; border: 1px solid var(--line); }
 .lab-upload input { margin-top: 6px; }

@@ -58,6 +58,7 @@ export struct WorkspaceWeb {
   @State loadError: Resource | null = null;
   private noticeTimer: NoticeTimer = new NoticeTimer();
   private exporting: boolean = false;
+  private cameraError: boolean = false;
 
   aboutToAppear(): void {
     this.noticeTimer.start();
@@ -70,11 +71,13 @@ export struct WorkspaceWeb {
   private clearFeedback(): void {
     this.noticeTimer.clear();
     this.message = null;
+    this.cameraError = false;
   }
 
-  private showFeedback(text: Resource, error: boolean): void {
+  private showFeedback(text: Resource, error: boolean, cameraError: boolean = false): void {
     this.noticeTimer.clear();
     this.message = text;
+    this.cameraError = cameraError;
     this.feedbackError = error;
     if (!error) this.noticeTimer.schedule(() => { this.message = null; });
   }
@@ -177,7 +180,7 @@ export struct WorkspaceWeb {
       });
       event.result.handleFileList(result.resultCode === 0 && result.resultUri ? [result.resultUri] : []);
     } catch {
-      this.showFeedback($r('app.string.workspace_camera_failed'), true);
+      this.showFeedback($r('app.string.workspace_camera_failed'), true, true);
       event.result.handleFileList([]);
     }
   }
@@ -231,6 +234,7 @@ export struct WorkspaceWeb {
             this.capture(event);
             return true;
           }
+          if (this.cameraError) this.clearFeedback();
           return false;
         })
       if (!this.workspaceLoaded) {
