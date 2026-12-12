@@ -31,6 +31,7 @@ const visibleNotices = computed(() => noticeSection.value === 'read'
   : unread.value)
 const course = ref(null)
 const taskId = ref(null)
+const taskDesk = ref(null)
 const versionId = ref(null)
 const taskTab = ref('overview')
 const courseTab = ref(props.selection.task ? 'tasks' : props.selection.tab || 'tasks')
@@ -95,7 +96,8 @@ function markRead() {
     noticeHeading.value?.focus({ preventScroll: true })
   })
 }
-function goBack() {
+async function goBack() {
+  if (taskDesk.value && !await taskDesk.value.beforeLeave()) return
   if (versionId.value) versionId.value = null
   else if (taskId.value) taskId.value = null
   else if (props.selection.mode === 'notices' && mode.value !== 'notices') mode.value = 'notices'
@@ -159,7 +161,7 @@ onMounted(() => {
     </template>
     <VersionDesk v-else-if="versionId && course" :key="versionId" :id="versionId" :teacher="course.teacher" :archived="course.archived"
       @version="showVersion" @expired="emit('expired')" />
-    <TaskDesk v-else-if="taskId && course" :key="taskId" :id="taskId" :course="course" :login="login" :initial-tab="taskTab" :meeting="activeMeeting"
+    <TaskDesk v-else-if="taskId && course" ref="taskDesk" :key="taskId" :id="taskId" :course="course" :login="login" :initial-tab="taskTab" :meeting="activeMeeting"
       :initial-review-filter="reviewFilter" @version="showVersion" @removed="goBack" @expired="emit('expired')" />
     <CourseDesk v-else-if="courseId" :key="courseId" :id="courseId" :courses="courses" :initial-tab="courseTab" @task="showTask" @removed="emit('back')" @expired="emit('expired')" />
   </section>

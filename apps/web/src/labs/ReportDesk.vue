@@ -1,75 +1,57 @@
 <script setup>
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import ReportContent from './ReportContent.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import { at, lab, labPath, operationKey, stateLabels, upload } from './labApi.js'
+import { hasPendingJournal, useLabDraft } from './useLabDraft.js'
 import { useLabAction } from './useLabAction.js'
 
 const props = defineProps({ task: Object, login: String })
-const emit = defineEmits(['version', 'refresh', 'expired'])
-const { run, busy, error, status, clearStatus } = useLabAction(() => emit('expired'))
-const key = 'weishi/report/' + props.login + '/' + props.task.id
-const clone = (value) => JSON.parse(JSON.stringify(value))
-const draft = ref(clone(props.task.report))
+const emit = defineEmits(['version', 'expired', 'saved', 'files'])
+const { run, busy, error, status, showStatus, clearStatus } = useLabAction(() => emit('expired'))
 const files = ref(props.task.report_files ?? [])
 const prefix = '/tasks/' + props.task.id
 const pdfName = id => files.value.find(file => file.id === id)?.name ?? '未选择 PDF'
-const conflict = ref(null)
 const preview = ref(null)
 const previewHeading = ref(null)
 const submitKey = ref('')
 const writable = computed(() => props.task.active && !props.task.archived && !props.task.exempt &&
   props.task.status === 'published' && ['draft', 'submitted', 'returned'].includes(props.task.report.state))
-let changed = false
-try {
-  const cached = localStorage.getItem(key)
-  if (cached && writable.value) { draft.value = { mode: 'form', pdf_id: null, ...JSON.parse(cached) }; changed = true }
-} catch {}
-function keepLocal() {
-  try { localStorage.setItem(key, JSON.stringify(draft.value)) } catch {}
-}
-function clearLocal() {
-  try { localStorage.removeItem(key) } catch {}
-}
-watch(draft, () => {
-  changed = true
+const { draft, state, conflict, saving, error: saveError, flush, resolve, clearDraft } = useLabDraft({
+  kind: 'report', task: props.task, login: props.login, writable, emit, onEdit: invalidatePreview,
+})
+defineExpose({ flush, blocked: busy })
+
+function invalidatePreview() {
   preview.value = null
   submitKey.value = ''
-  keepLocal()
-}, { deep: true, flush: 'sync' })
+  clearStatus()
+}
 
-async function save() {
-  try {
-    const saved = await lab('/tasks/' + props.task.id + '/report', 'PUT', draft.value)
-    draft.value = saved
-    conflict.value = null
-    changed = false
-    clearLocal()
-  } catch (failure) {
-    if (failure.code === 'REPORT_CONFLICT') conflict.value = failure.detail.server
-    throw failure
-  }
+function openVersion(id) {
+  return run(async () => {
+    if (await flush()) emit('version', id)
+  })
 }
-function reconcile(keep) {
-  if (keep) draft.value.revision = conflict.value.revision
-  else { draft.value = conflict.value; changed = false; clearLocal() }
-  conflict.value = null
-  error.value = ''
+
+function save() {
+  return run(async () => {
+    if (await flush(true)) showStatus('报告草稿已保存。')
+  })
 }
+
 function removeDraft() {
   return run(async () => {
-    try {
-      draft.value = await lab('/tasks/' + props.task.id + '/report?revision=' + draft.value.revision, 'DELETE')
-      conflict.value = null
-      changed = false
-      clearLocal()
-      emit('refresh')
-    } catch (failure) {
-      if (failure.code === 'REPORT_CONFLICT') conflict.value = failure.detail.server
-      throw failure
-    }
-  }, '报告草稿已清空。')
+    if (await clearDraft()) showStatus('报告草稿已清空。')
+  })
+}
+
+function allowRecord() {
+  if (!draft.value.include_record || !hasPendingJournal(props.login, props.task.id)) return true
+  invalidatePreview()
+  error.value = '本机还有未同步的读数，请先到「现场记录」核对并保存。'
+  return false
 }
 
 function uploadPdf(event) {
@@ -79,6 +61,7 @@ function uploadPdf(event) {
   return run(async () => {
     const saved = await upload(prefix + '/materials', file, { kind: 'report' })
     files.value = [...files.value, saved]
+    emit('files', files.value)
     draft.value.pdf_id = saved.id
   }, 'PDF 已上传。预览后可正式提交。')
 }
@@ -87,13 +70,21 @@ function deletePdf(id) {
     await lab('/materials/' + id, 'DELETE')
     if (draft.value.pdf_id === id) draft.value.pdf_id = null
     files.value = files.value.filter(file => file.id !== id)
+    emit('files', files.value)
   }, 'PDF 已删除。')
 }
 
 function showPreview() {
   return run(async () => {
-    if (changed || draft.value.revision === 0) await save()
-    preview.value = await lab('/tasks/' + props.task.id + '/report/preview')
+    invalidatePreview()
+    if (!allowRecord() || !await flush(draft.value.revision === 0)) return
+    const result = await lab(prefix + '/report/preview')
+    if (result.draft_revision !== draft.value.revision ||
+        (draft.value.include_record && result.journal_revision !== props.task.journal.revision)) {
+      error.value = '其他页面已更新草稿或读数，请重新进入实验，核对内容后再预览。'
+      return
+    }
+    preview.value = result
     submitKey.value = operationKey()
     await nextTick()
     const heading = previewHeading.value
@@ -105,19 +96,25 @@ function showPreview() {
   })
 }
 function submit() {
+  if (!preview.value || !allowRecord()) return
   return run(async () => {
-    const response = await lab('/tasks/' + props.task.id + '/report/submit', 'POST', {
-      draft_revision: preview.value.draft_revision, journal_revision: preview.value.journal_revision, request_key: submitKey.value,
-    })
-    preview.value = null
-    emit('refresh')
-    emit('version', response.id)
+    try {
+      const response = await lab(prefix + '/report/submit', 'POST', {
+        draft_revision: preview.value.draft_revision, journal_revision: preview.value.journal_revision, request_key: submitKey.value,
+      })
+      invalidatePreview()
+      emit('version', response.id)
+    } catch (failure) {
+      if (failure.code === 'REPORT_PREVIEW_STALE') invalidatePreview()
+      throw failure
+    }
   }, '已正式提交。')
 }
 </script>
 <template>
   <section class="lab-space">
     <div class="lab-head"><h2>实验报告</h2><span class="lab-state">{{ stateLabels[task.report.state] }}</span></div>
+    <FeedbackMessage :message="saveError" kind="error" @dismiss="saveError = ''" />
     <FeedbackMessage :message="error" kind="error" @dismiss="error = ''" /><FeedbackMessage :message="status" @dismiss="clearStatus" />
     <p v-if="task.report.return_note" class="lab-status">修订意见 {{ task.report.return_note }} · 重交截止 {{ at(task.report.return_due) }}</p>
     <section v-if="conflict" class="lab-inset">
@@ -129,17 +126,18 @@ function submit() {
           <p v-for="item in entry.data.mode === 'pdf' ? [] : task.definition.sections" :key="item.key">{{ item.label }} · {{ entry.data.sections[item.key] }}</p>
         </div>
       </div>
-      <div class="controls"><button class="secondary" :disabled="busy" @click="reconcile(false)">载入服务端草稿</button>
-        <button class="primary lab-inline" :disabled="busy" @click="reconcile(true)">继续编辑本机草稿</button></div>
+      <div class="controls"><button class="secondary" :disabled="busy" @click="resolve(false)">载入服务端草稿</button>
+        <button class="primary lab-inline" :disabled="busy" @click="resolve(true)">继续编辑本机草稿</button></div>
     </section>
     <h3>正式版本与回执</h3>
     <p v-if="!task.versions.length" class="lab-note">暂无正式版本。</p>
     <div class="scroll-region lab-chips" tabindex="0" aria-label="报告版本">
-      <button v-for="item in task.versions" :key="item.id" class="secondary" :disabled="busy" @click="emit('version', item.id)">
+      <button v-for="item in task.versions" :key="item.id" class="secondary" :disabled="busy" @click="openVersion(item.id)">
         版本 {{ item.number }} · {{ at(item.submitted_at) }}
       </button>
     </div>
-    <form v-if="writable" class="lab-form" @submit.prevent="run(save, '报告草稿已保存。')">
+    <form v-if="writable" class="lab-form" @submit.prevent="save">
+      <span class="lab-state" role="status" aria-label="报告草稿状态">{{ state }}</span>
       <fieldset>
         <legend>报告正文形式</legend>
         <div class="lab-chips">
@@ -158,7 +156,7 @@ function submit() {
         <div v-if="draft.pdf_id" class="controls">
           <a class="lab-link" :href="labPath + '/materials/' + draft.pdf_id">保存选中的 PDF</a>
           <ConfirmAction label="删除选中的 PDF" message="删除这份已上传的 PDF？正式版本和已保存草稿引用的文件会保留。"
-            :busy="busy" @confirm="deletePdf(draft.pdf_id)" />
+            :busy="busy || saving" @confirm="deletePdf(draft.pdf_id)" />
         </div>
         <p v-if="task.definition.require_record" class="lab-note">此实验还需引用至少一条现场读数。</p>
       </section>
@@ -179,7 +177,7 @@ function submit() {
         <button class="secondary" :disabled="busy || !!conflict">保存报告草稿</button>
         <ConfirmAction v-if="task.report.state === 'draft' && (draft.mode === 'pdf' || Object.values(draft.sections).some(Boolean) || draft.file_ids.length || !draft.include_record)"
           label="清空报告草稿" confirm-label="确认清空" message="清空报告正文与附件选择。现场读数和已上传文件仍可使用。"
-          :busy="busy || !!conflict" @confirm="removeDraft" />
+          :busy="busy || saving || !!conflict" @confirm="removeDraft" />
         <button type="button" class="primary lab-inline" :disabled="busy || !!conflict" @click="showPreview">预览报告</button>
       </div>
     </form>
