@@ -60,13 +60,31 @@ const eventLabels = {
   grade_corrected: '更正成绩', request_decided: '处理申请',
 }
 
+const editor = ref(null)
+
 async function refresh() {
-  task.value = await lab(prefix)
+  const next = await lab(prefix)
+  // An upload can trigger a read before an outstanding draft write completes.
+  for (const kind of ['journal', 'report']) {
+    if (task.value?.[kind]?.revision > next[kind]?.revision) next[kind] = task.value[kind]
+  }
+  task.value = next
 }
+
+async function beforeLeave() {
+  if (!editor.value) return true
+  return !editor.value.blocked && await editor.value.flush()
+}
+defineExpose({ beforeLeave })
+
 function open(key) {
-  tab.value = key
-  if (key === 'progress') run(loadProgress)
-  if (key === 'review') run(refresh)
+  if (key === tab.value || busy.value) return
+  return run(async () => {
+    if (!await beforeLeave()) return
+    tab.value = key
+    if (key === 'progress') await loadProgress()
+    if (key === 'review') await refresh()
+  })
 }
 async function loadProgress() {
   progress.value = null
@@ -144,7 +162,7 @@ onMounted(() => run(refresh))
         </div>
         <LabSchematic />
       </header>
-      <SectionTabs :items="sections" :active="tab" label="实验操作" :disabled="busy" @select="open" />
+      <SectionTabs :items="sections" :active="tab" label="实验操作" :disabled="busy || editor?.blocked" @select="open" />
       <template v-if="tab === 'overview'">
         <template v-if="task.status === 'draft' && canEdit">
           <DefinitionForm :key="task.id + task.title" :initial="task" :members="course.members" :busy="busy"
@@ -239,8 +257,11 @@ onMounted(() => run(refresh))
       </template>
       <MeetingBoard v-else-if="tab === 'meetings'" :task="task" :members="participants" :meeting="meeting" @refresh="refresh" @expired="emit('expired')" />
       <QuizDesk v-else-if="tab === 'quiz'" :task="task" :tasks="course.tasks" :login="login" @refresh="refresh" @expired="emit('expired')" />
-      <JournalDesk v-else-if="tab === 'journal'" :task="task" :login="login" @refresh="refresh" @expired="emit('expired')" />
-      <ReportDesk v-else-if="tab === 'report'" :task="task" :login="login" @version="emit('version', $event, 'report')" @refresh="refresh" @expired="emit('expired')" />
+      <JournalDesk v-else-if="tab === 'journal'" ref="editor" :task="task" :login="login"
+        @saved="task.journal = $event" @refresh="refresh" @expired="emit('expired')" />
+      <ReportDesk v-else-if="tab === 'report'" ref="editor" :task="task" :login="login"
+        @saved="task.report = $event" @files="task.report_files = $event"
+        @version="emit('version', $event, 'report')" @expired="emit('expired')" />
       <template v-else-if="tab === 'review'">
         <div class="form-line"><label>搜索学生<input v-model="queue"></label>
           <label>报告状态<select v-model="queueFilter">
