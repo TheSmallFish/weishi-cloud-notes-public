@@ -6,6 +6,8 @@ const SHORT_INSET: number = 12;
 const WIDE_MAX_WIDTH: number = 1180;
 const COMPACT_MAX_WIDTH: number = 520;
 const WIDE_INSET: number = 32;
+const FRAME_INSET: number = 10;
+const ART_RADIUS: number = 24;
 const FORM_MAX_WIDTH: number = 410;
 const MIN_WIDE_HERO_HEIGHT: number = 320;
 const MAX_WIDE_HERO_HEIGHT: number = 655;
@@ -31,7 +33,7 @@ export struct AuthLayout {
   private heroHeight(): number {
     if (this.isWide()) {
       const inset = this.isShortWide() ? SHORT_INSET : WIDE_INSET;
-      return Math.min(MAX_WIDE_HERO_HEIGHT, Math.max(MIN_WIDE_HERO_HEIGHT, this.viewportHeight - inset * 2));
+      return Math.min(MAX_WIDE_HERO_HEIGHT, Math.max(MIN_WIDE_HERO_HEIGHT, this.viewportHeight - (inset + FRAME_INSET) * 2));
     }
     return Math.min(MAX_COMPACT_HERO_HEIGHT, Math.max(MIN_COMPACT_HERO_HEIGHT,
       this.viewportWidth * COMPACT_HERO_WIDTH_SHARE, this.viewportHeight * COMPACT_HERO_HEIGHT_SHARE));
@@ -48,7 +50,7 @@ export struct AuthLayout {
       }).accessibilityLevel('no')
       Row({ space: 12 }) {
         Image($r('app.media.weishi_icon')).width(this.isWide() ? 52 : 40).aspectRatio(1)
-          .borderRadius(10).clip(true).accessibilityLevel('no')
+          .borderRadius(14).clip(true).accessibilityLevel('no')
         Column({ space: 4 }) {
           Text($r('app.string.EntryAbility_label')).fontSize(this.isWide() ? 40 : 30)
             .fontWeight(FontWeight.Bold).letterSpacing(2).fontColor('#F3F9FF')
@@ -56,7 +58,9 @@ export struct AuthLayout {
         }.alignItems(HorizontalAlign.Start)
       }.width(FULL).padding(this.isWide() ? 36 : 22)
     }.width(this.isWide() ? '54%' : FULL)
-      .height(this.heroHeight()).backgroundColor('#0B2037').clip(true)
+      .height(this.heroHeight()).backgroundColor('#0B2037')
+    .borderRadius({ topLeft: this.isWide() ? ART_RADIUS : 0, topRight: this.isWide() ? ART_RADIUS : 0,
+        bottomLeft: ART_RADIUS, bottomRight: ART_RADIUS }).clip(true)
   }
 
   build() {
@@ -80,7 +84,9 @@ export struct AuthLayout {
       }
       .width(FULL)
       .constraintSize({ maxWidth: this.isWide() ? WIDE_MAX_WIDTH : COMPACT_MAX_WIDTH })
-      .borderRadius(this.isWide() ? 24 : 0)
+      .padding(this.isWide() ? FRAME_INSET : 0)
+      .backgroundColor($r('app.color.account_paper'))
+    .borderRadius(this.isWide() ? ART_RADIUS + FRAME_INSET : 0)
       .clip(true)
     }
     .width(FULL).height(FULL)

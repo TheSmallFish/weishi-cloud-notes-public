@@ -71,71 +71,70 @@ onBeforeUnmount(() => compactScreen.removeEventListener('change', resize))
         <button type="button" :aria-pressed="activePane === 'agenda'" @click="activePane = 'agenda'"><CalendarDays :size="16" aria-hidden="true" />课次</button>
       </nav>
       <div class="work-columns">
-        <section v-if="!compact || activePane === 'actions'" class="work-panel" aria-labelledby="work-actions">
-          <div class="work-panel__header">
-            <div><h2 id="work-actions"><ClipboardList :size="19" aria-hidden="true" />{{ filter || '待办事项' }}</h2></div>
-            <button v-if="filter" class="quiet work-link" type="button" @click="filter = ''">查看全部待办</button>
-            <button v-else class="quiet work-link" type="button" aria-label="刷新待办" :disabled="busy" @click="load"><RotateCw :size="16" aria-hidden="true" /></button>
-          </div>
-          <PagedList :items="actionList" label="待办分页" v-if="actionList.length" :size="initialActions" :reset-key="filter" v-slot="{ rows }">
-            <div class="work-items">
-              <WorkItem v-for="item in rows" :key="[item.kind, item.course_id, item.task_id, item.meeting_id].join(':')"
-                :item="item" @open="open" />
+        <div v-if="!compact || activePane === 'actions'" class="work-stack">
+          <section class="work-panel" aria-labelledby="work-actions">
+            <div class="work-panel__header">
+              <div><h2 id="work-actions"><ClipboardList :size="19" aria-hidden="true" />{{ filter || '待办事项' }}</h2></div>
+              <button v-if="filter" class="quiet work-link" type="button" @click="filter = ''">查看全部待办</button>
+              <button v-else class="quiet work-link" type="button" aria-label="刷新待办" :disabled="busy" @click="load"><RotateCw :size="16" aria-hidden="true" /></button>
             </div>
-          </PagedList>
-          <div v-else class="work-empty"><CircleCheck :size="24" aria-hidden="true" /><p>{{ filter ? '暂无此类待办' : '没有待处理的事项' }}</p></div>
-        </section>
-
-        <section v-if="!compact || activePane === 'agenda'" class="work-panel" aria-labelledby="work-agenda">
-          <div class="work-panel__header">
-            <h2 id="work-agenda"><CalendarDays :size="19" aria-hidden="true" />课次安排</h2>
-            <div class="work-segment" aria-label="筛选课次">
-              <button type="button" :aria-pressed="schedule === 'today'" @click="chooseSchedule('today')">今天</button>
-              <button type="button" :aria-pressed="schedule === 'next'" @click="chooseSchedule('next')">近期</button>
+            <PagedList :items="actionList" label="待办分页" v-if="actionList.length" :size="initialActions" :reset-key="filter" v-slot="{ rows }">
+              <div class="work-items">
+                <WorkItem v-for="item in rows" :key="[item.kind, item.course_id, item.task_id, item.meeting_id].join(':')"
+                  :item="item" @open="open" />
+              </div>
+            </PagedList>
+            <div v-else class="work-empty"><CircleCheck :size="24" aria-hidden="true" /><p>{{ filter ? '暂无此类待办' : '没有待处理的事项' }}</p></div>
+          </section>
+          <section v-if="!compact" class="work-panel" aria-labelledby="work-courses">
+            <div class="work-panel__header">
+              <h2 id="work-courses"><BookOpen :size="19" aria-hidden="true" />{{ teacher ? '教学课程' : '我的课程' }}</h2>
+              <button class="quiet work-link" type="button" @click="emit('navigate', 'courses')">全部课程 <ArrowRight :size="15" aria-hidden="true" /></button>
             </div>
-          </div>
-          <PagedList :items="agenda" label="课次安排分页" v-if="agenda.length" :size="initialMeetings" :reset-key="schedule" v-slot="{ rows }">
-            <div class="work-items">
-              <WorkItem v-for="item in rows" :key="item.meeting_id" :item="item" @open="open" />
+            <div v-if="data.courses.length" class="work-items">
+              <WorkRow v-for="course in data.courses.slice(0, INITIAL_COURSES)" :key="course.id" :title="course.name"
+                :subtitle="course.term + ' · ' + (teacher ? course.member_count + ' 位学生' : course.teacher_name)"
+                @select="open({ course_id: course.id })">
+                <template #leading><span class="work-icon"><BookOpen :size="18" aria-hidden="true" /></span></template>
+              </WorkRow>
             </div>
-          </PagedList>
-          <div v-else class="work-empty"><CalendarDays :size="24" aria-hidden="true" /><p>{{ schedule === 'today' ? '今天没有实验课' : '暂无已安排的实验课' }}</p></div>
-        </section>
+            <div v-else class="work-empty"><BookOpen :size="24" aria-hidden="true" /><p>{{ teacher ? '创建一门课程后即可安排实验' : '加入课程后即可查看实验安排' }}</p></div>
+          </section>
+        </div>
+        <div v-if="!compact || activePane === 'agenda'" class="work-stack">
+          <section class="work-panel" aria-labelledby="work-agenda">
+            <div class="work-panel__header">
+              <h2 id="work-agenda"><CalendarDays :size="19" aria-hidden="true" />课次安排</h2>
+              <div class="work-segment" aria-label="筛选课次">
+                <button type="button" :aria-pressed="schedule === 'today'" @click="chooseSchedule('today')">今天</button>
+                <button type="button" :aria-pressed="schedule === 'next'" @click="chooseSchedule('next')">近期</button>
+              </div>
+            </div>
+            <PagedList :items="agenda" label="课次安排分页" v-if="agenda.length" :size="initialMeetings" :reset-key="schedule" v-slot="{ rows }">
+              <div class="work-items">
+                <WorkItem v-for="item in rows" :key="item.meeting_id" :item="item" @open="open" />
+              </div>
+            </PagedList>
+            <div v-else class="work-empty"><CalendarDays :size="24" aria-hidden="true" /><p>{{ schedule === 'today' ? '今天没有实验课' : '暂无已安排的实验课' }}</p></div>
+          </section>
+          <section v-if="!compact" class="work-panel" aria-labelledby="work-notices">
+            <div class="work-panel__header">
+              <h2 id="work-notices"><Bell :size="19" aria-hidden="true" />课程消息 <span v-if="data.unread" class="work-unread">{{ data.unread }} 条未读</span></h2>
+              <button class="quiet work-link" type="button" @click="emit('navigate', 'notices')">全部消息 <ArrowRight :size="15" aria-hidden="true" /></button>
+            </div>
+            <div v-if="data.notices.length" class="work-items">
+              <WorkRow v-for="notice in data.notices" :key="notice.id" :title="notice.message" :subtitle="deadlineLabel(notice.at)"
+                @select="emit('notice', notice.id)">
+                <template #detail><span v-if="!notice.read" class="work-dot"><span class="sr-only">未读</span></span></template>
+              </WorkRow>
+            </div>
+            <div v-else class="work-empty"><Bell :size="24" aria-hidden="true" /><p>暂无课程消息</p></div>
+          </section>
+        </div>
       </div>
-
       <div v-if="compact" class="work-mobile-links" aria-label="课程和消息">
         <button type="button" @click="emit('navigate', 'courses')"><BookOpen :size="16" aria-hidden="true" />{{ teacher ? '教学课程' : '我的课程' }}<ChevronRight :size="15" aria-hidden="true" /></button>
         <button type="button" @click="emit('navigate', 'notices')"><Bell :size="16" aria-hidden="true" />课程消息<span v-if="data.unread" class="work-unread">{{ data.unread }}</span><ChevronRight :size="15" aria-hidden="true" /></button>
-      </div>
-      <div v-else class="work-columns">
-        <section class="work-panel" aria-labelledby="work-courses">
-          <div class="work-panel__header">
-            <h2 id="work-courses"><BookOpen :size="19" aria-hidden="true" />{{ teacher ? '教学课程' : '我的课程' }}</h2>
-            <button class="quiet work-link" type="button" @click="emit('navigate', 'courses')">全部课程 <ArrowRight :size="15" aria-hidden="true" /></button>
-          </div>
-          <div v-if="data.courses.length" class="work-items">
-            <WorkRow v-for="course in data.courses.slice(0, INITIAL_COURSES)" :key="course.id" :title="course.name"
-              :subtitle="course.term + ' · ' + (teacher ? course.member_count + ' 位学生' : course.teacher_name)"
-              @select="open({ course_id: course.id })">
-              <template #leading><span class="work-icon"><BookOpen :size="18" aria-hidden="true" /></span></template>
-            </WorkRow>
-          </div>
-          <div v-else class="work-empty"><BookOpen :size="24" aria-hidden="true" /><p>{{ teacher ? '创建一门课程后即可安排实验' : '加入课程后即可查看实验安排' }}</p></div>
-        </section>
-
-        <section class="work-panel" aria-labelledby="work-notices">
-          <div class="work-panel__header">
-            <h2 id="work-notices"><Bell :size="19" aria-hidden="true" />课程消息 <span v-if="data.unread" class="work-unread">{{ data.unread }} 条未读</span></h2>
-            <button class="quiet work-link" type="button" @click="emit('navigate', 'notices')">全部消息 <ArrowRight :size="15" aria-hidden="true" /></button>
-          </div>
-          <div v-if="data.notices.length" class="work-items">
-            <WorkRow v-for="notice in data.notices" :key="notice.id" :title="notice.message" :subtitle="deadlineLabel(notice.at)"
-              @select="emit('notice', notice.id)">
-              <template #detail><span v-if="!notice.read" class="work-dot"><span class="sr-only">未读</span></span></template>
-            </WorkRow>
-          </div>
-          <div v-else class="work-empty"><Bell :size="24" aria-hidden="true" /><p>暂无课程消息</p></div>
-        </section>
       </div>
     </template>
   </section>

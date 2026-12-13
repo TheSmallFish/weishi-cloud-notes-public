@@ -1,4 +1,5 @@
 <script setup>
+import ReadingTable from './ReadingTable.vue'
 import ReadingChart from './ReadingChart.vue'
 import { labPath } from './labApi.js'
 
@@ -19,12 +20,8 @@ defineProps({ snapshot: Object, versionId: Number, charts: { type: Boolean, defa
     </div>
     <section v-if="snapshot.record">
       <h3>实验原始记录</h3>
-      <div v-if="snapshot.record.rows.length" class="lab-table-wrap scroll-region" tabindex="0" aria-label="报告原始读数表"><table class="lab-table">
-        <thead><tr><th v-for="field in snapshot.definition.fields" :key="field.key">{{ field.label }} {{ field.unit }}</th><th>备注</th></tr></thead>
-        <tbody><tr v-for="(row, index) in snapshot.record.rows" :key="index">
-          <td v-for="field in snapshot.definition.fields" :key="field.key">{{ row.values[field.key] ?? '—' }}</td><td>{{ row.note }}</td>
-        </tr></tbody>
-      </table></div>
+      <ReadingTable v-if="snapshot.record.rows.length" :fields="snapshot.definition.fields"
+        :rows="snapshot.record.rows" label="报告原始读数表" />
       <p v-if="snapshot.record.steps.length" class="lab-note">已完成 {{ snapshot.record.steps.map(index => snapshot.definition.steps[index]).join('、') }}</p>
       <p v-if="snapshot.record.notes" class="lab-wrap">{{ snapshot.record.notes }}</p>
       <ReadingChart v-if="charts && versionId" :fields="snapshot.definition.fields" :rows="snapshot.record.rows"

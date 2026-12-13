@@ -1,4 +1,5 @@
 <script setup>
+import FilePicker, { fileTypes } from '../workspace/FilePicker.vue'
 import { confirmBatch } from '../api/request.js'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList, { TABLE_PAGE_SIZE } from '../workspace/PagedList.vue'
@@ -66,8 +67,8 @@ function selectBatch(id) {
 const fieldName = (field) => current.value?.field_labels?.[field.split('.')[0]] ?? field
 const batchStatus = (batch) => batch.status === 'confirmed' ? '已写入' : batch.counts.error ? '有错误' : '待确认'
 watch(category, () => { file.value = null; current.value = null })
-function chooseFile(event) {
-  file.value = event.target.files[0] ?? null
+function chooseFile(selected) {
+  file.value = selected
   current.value = null
 }
 
@@ -138,7 +139,8 @@ onMounted(async () => {
         </div>
         <p class="lab-note">{{ help[category] }}</p>
         <p v-if="limits" class="lab-note">每批最多 {{ limits.import_rows }} 行，单个文件不超过 {{ fileSize(limits.import_bytes) }}。</p>
-        <label>CSV 或 XLSX 文件<input :key="category" type="file" accept=".csv,.xlsx" required @change="chooseFile"></label>
+        <FilePicker :key="category" label="CSV 或 XLSX 文件" :accept="fileTypes.spreadsheet" required
+          :disabled="busy" :file="file" @select="chooseFile" />
         <div class="controls">
           <a class="lab-link import-download" :href="labPath + '/imports/template?category=' + category"><Download :size="16" aria-hidden="true" />下载中文模板</a>
           <button class="primary lab-inline" :disabled="busy || !file">预检</button>

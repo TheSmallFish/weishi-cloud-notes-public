@@ -97,7 +97,7 @@ async function copyAccount() {
 
 <style scoped>
 .my-settings { display: grid; gap: 16px; width: 100%; }
-.settings-person, .settings-group { min-width: 0; border: 1px solid var(--line); border-radius: 16px; }
+.settings-person, .settings-group { min-width: 0; border: 1px solid var(--line); border-radius: var(--workspace-radius); box-shadow: var(--workspace-shadow); }
 .settings-person {
   display: flex; align-items: center; gap: clamp(12px, 2vw, 22px);
   padding: clamp(16px, 3vw, 32px);
@@ -109,7 +109,7 @@ async function copyAccount() {
 .settings-avatar {
   display: grid; place-items: center; flex: 0 0 auto;
   width: clamp(48px, 6vw, 72px); aspect-ratio: 1;
-  background: var(--navy); color: white; border-radius: 16px; font-size: 24px; font-weight: 700;
+  background: linear-gradient(145deg, #458bfa, #084397); color: white; border-radius: 50%; font-size: 24px; font-weight: 700;
 }
 .settings-grid { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, var(--settings-column-min, 320px)), 1fr)); align-items: start; }
 .settings-group { background: var(--paper); padding: 14px clamp(12px, 2vw, 22px); }
@@ -118,7 +118,7 @@ async function copyAccount() {
 }
 .settings-group h2 { color: var(--navy); padding: 3px 4px 9px; }
 .settings-group h2 svg, .settings-action svg, .settings-help svg { flex-shrink: 0; color: var(--accent); }
-.settings-row, .settings-action, .settings-help summary { min-height: 46px; padding: 7px 4px; }
+.settings-row, .settings-action, .settings-help summary { min-height: 54px; padding: 7px 4px; }
 .settings-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .settings-row > div, .settings-help p { min-width: 0; overflow-wrap: anywhere; }
 .settings-row span, .settings-row strong { display: block; }

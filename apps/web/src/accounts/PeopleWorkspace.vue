@@ -310,19 +310,19 @@ onMounted(() => load())
 .people-search { display: grid; grid-template-columns: minmax(0, 2fr) minmax(120px, 1fr) auto; align-items: end; gap: 12px; }
 .people label { margin: 0; }
 .people input:not([type="checkbox"]), .people select, .people textarea { width: 100%; display: block; margin-top: 4px; }
-.people select { background: var(--paper); color: var(--ink); border: 1px solid #bed0e5; border-radius: 9px; padding: 9px 12px; min-height: 45px; font: inherit; }
+.people select { background: var(--paper); color: var(--ink); border: 1px solid #c4cfde; border-radius: var(--control-radius); padding: 9px 12px; min-height: 45px; font: inherit; }
 .people-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
 .people-roles { margin: 0; padding: 5px 10px 10px; border: 1px solid var(--line); border-radius: 8px; }
 .people-roles label { display: inline-flex; align-items: center; margin-right: 15px; font-weight: 500; gap: 4px; }
 .people-roles input { width: auto; min-height: auto; }
-.people-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.people-table-wrap { overflow: auto; border: 1px solid var(--line); border-radius: var(--workspace-radius); background: var(--paper); }
 .people-table { width: 100%; min-width: 590px; border-collapse: collapse; text-align: left; font-size: 14px; }
 .people-table th, .people-table td { padding: 11px 13px; border-bottom: 1px solid var(--line); vertical-align: middle; overflow-wrap: anywhere; }
 .people-table thead th { position: sticky; top: 0; z-index: 1; background: var(--sky); }
 .people-table tbody tr:last-child > * { border-bottom: 0; }
 .people-table tbody tr:hover { background: var(--canvas); }
 .people-actions { display: flex; flex-wrap: wrap; }
-.people-state { display: inline-block; padding: 1px 7px; border-radius: 5px; color: var(--navy); background: var(--sky); white-space: nowrap; }
+.people-state { display: inline-block; padding: 1px 7px; border-radius: 14px; color: #0a6a55; background: #daf7ed; white-space: nowrap; }
 .people-state.inactive { color: var(--muted); background: var(--canvas); }
 .people-status, .people-note { font-size: 14px; color: var(--muted); }
 .people-history { margin: 0; padding-left: 22px; overflow-wrap: anywhere; }
@@ -335,7 +335,7 @@ onMounted(() => load())
   .people-table tbody { display: grid; gap: 9px; }
   .people-table tbody tr {
     display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 5px 10px;
-    background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 11px 12px;
+    background: var(--paper); border: 1px solid var(--line); border-radius: var(--workspace-radius); padding: 14px;
   }
   .people-table tbody tr > * { padding: 0; border: 0; }
   .person-name { grid-area: 1 / 1; font-size: 16px; color: var(--navy); }

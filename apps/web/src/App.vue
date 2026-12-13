@@ -1,5 +1,6 @@
 <script setup>
 import { ref, watch } from 'vue'
+import { Eye, EyeOff } from 'lucide-vue-next'
 import LaunchScreen from './workspace/LaunchScreen.vue'
 import AuthLayout from './accounts/AuthLayout.vue'
 import FeedbackMessage from './workspace/FeedbackMessage.vue'
@@ -83,11 +84,11 @@ function submitPassword() {
               @click="help = !help">忘记密码</button>
           </div>
           <div class="password-control">
-            <input id="password" v-model="password" :type="visible ? 'text' : 'password'"
+            <input id="password" placeholder="输入密码" v-model="password" :type="visible ? 'text' : 'password'"
               autocomplete="current-password" required :disabled="busy">
             <button class="quiet" type="button" :aria-pressed="visible"
               :aria-label="visible ? '隐藏密码' : '显示密码'" @click="visible = !visible">
-              {{ visible ? '隐藏' : '显示' }}
+              <component :is="visible ? EyeOff : Eye" :size="19" aria-hidden="true" />
             </button>
           </div>
           <p v-show="help" id="reset-help" class="help-note">请联系课程管理员重置密码。</p>

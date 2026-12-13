@@ -1,4 +1,5 @@
 <script setup>
+import { ChevronLeft } from 'lucide-vue-next'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
 import SectionTabs from '../workspace/SectionTabs.vue'
@@ -127,7 +128,9 @@ onMounted(() => {
 <template>
   <section class="lab-space">
     <div v-if="mode !== 'notices'" class="controls">
-      <button class="quiet" @click="goBack">{{ returnLabel }}</button>
+      <button class="quiet lab-return" type="button" @click="goBack">
+        <ChevronLeft :size="17" aria-hidden="true" />{{ returnLabel }}
+      </button>
     </div>
     <FeedbackMessage v-if="!pendingNotice" :message="error" kind="error" @dismiss="error = ''" />
     <p v-if="busy && !pendingNotice" class="lab-note" role="status">正在读取…</p>
@@ -139,9 +142,11 @@ onMounted(() => {
         {{ noticeSection === 'unread' ? '暂无未读消息。' : '暂无已读消息。' }}
       </p>
       <PagedList :items="visibleNotices" label="课程消息分页" :reset-key="noticeSection" v-slot="{ rows }">
-        <article v-for="row in rows" :key="row.id" class="lab-card">
-          <strong>{{ row.message }}</strong>
-          <p class="lab-meta">{{ at(row.created_at) }}</p>
+        <article v-for="row in rows" :key="row.id" class="lab-card notice-row">
+          <div>
+            <strong><span v-if="!row.read" class="work-dot" aria-hidden="true"></span>{{ row.message }}</strong>
+            <p class="lab-meta">{{ at(row.created_at) }}</p>
+          </div>
           <div class="controls"><button class="secondary" :disabled="busy" @click="showNotice(row)">查看详情</button>
             <button v-if="!row.read" class="quiet" :disabled="busy" @click="askToMarkRead(row)">标为已读</button></div>
         </article>
@@ -168,6 +173,10 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.notice-row { display: flex; gap: 10px 18px; align-items: center; flex-wrap: wrap; padding: 15px 18px; }
+.notice-row > div:first-child { flex: 1 1 300px; min-width: 0; }
+.notice-row .work-dot { display: inline-block; vertical-align: middle; margin: 0 8px 3px 0; }
+.notice-row .controls { margin: 0; font-size: 14px; }
 .notice-sections { width: min(100%, 380px); }
 .notice-sections :deep(.workspace-sections button) { flex: 1 1 auto; }
 .notice-read-dialog { --workspace-dialog-width: 405px; }

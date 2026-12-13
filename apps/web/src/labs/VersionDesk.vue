@@ -1,11 +1,12 @@
 <script setup>
+import LabState from './LabState.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import { computed, onMounted, ref } from 'vue'
 import ReportContent from './ReportContent.vue'
 import { reportChanges } from './reportDiff.js'
-import { at, iso, lab, labPath, operationKey, stateLabels } from './labApi.js'
+import { at, iso, lab, labPath, operationKey } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
 
 const props = defineProps({ id: Number, teacher: Boolean, archived: Boolean })
@@ -113,7 +114,7 @@ onMounted(() => run(async () => {
     <template v-if="version">
       <p class="lab-meta">回执 #{{ version.id }} · {{ at(version.submitted_at) }}
         <span v-if="version.current" class="lab-state">当前有效版本</span>
-        <span v-if="version.current" class="lab-state">{{ stateLabels[version.state] }}</span>
+        <LabState v-if="version.current" :state="version.state" />
       </p>
       <div class="controls">
         <a v-if="version.snapshot.mode !== 'pdf'" class="lab-link" :href="labPath + prefix + '/report.pdf'">保存本版本 PDF</a>
