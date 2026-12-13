@@ -1,4 +1,6 @@
 <script setup>
+import LabState from './LabState.vue'
+import FilePicker, { fileTypes } from '../workspace/FilePicker.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
 import { nextTick, onMounted, ref } from 'vue'
@@ -96,8 +98,8 @@ function correct() {
     <form v-if="request" class="lab-form" @submit.prevent="apply">
       <h3>{{ requestLabels[request.kind] }}申请</h3>
       <label>申请原因<textarea v-model="request.reason" required></textarea></label>
-      <label>证明材料（选填）<input type="file" accept="image/jpeg,image/png,image/webp,application/pdf"
-        :disabled="busy" @change="request.evidence = $event.target.files[0]; request.evidence_id = null"></label>
+      <FilePicker label="证明材料（选填）" :accept="fileTypes.documents"
+        :file="request.evidence" :disabled="busy" @select="request.evidence = $event; request.evidence_id = null" />
       <div class="controls"><button class="primary lab-inline" :disabled="busy">提交申请</button>
         <button class="quiet" type="button" :disabled="busy" @click="request = null">取消</button></div>
     </form>
@@ -128,7 +130,7 @@ function correct() {
           </details>
         </template>
         <template v-else>
-          <p>本人考勤 <span class="lab-state">{{ stateLabels[row.attendance] }}</span></p>
+          <p>本人考勤 <LabState :state="row.attendance" /></p>
           <template v-if="!row.historical && !task.archived && task.active && task.status === 'published'">
             <form v-if="row.attendance === 'pending'" class="form-line" @submit.prevent="checkin(row.id)">
               <label>课次签到码<input v-model="checkins[row.id]" required autocomplete="off"></label><button class="primary lab-inline" :disabled="busy">签到</button>

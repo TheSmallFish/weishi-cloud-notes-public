@@ -22,6 +22,12 @@ def database_url() -> URL:
     )
 
 
+# One connection budget per API process. Extra requests wait outside the worker pool.
+DB_POOL_SIZE = int(os.getenv("WEISHI_DB_POOL_SIZE", "5"))
+if DB_POOL_SIZE < 1:
+    raise ValueError("WEISHI_DB_POOL_SIZE 必须为正整数。")
+
+
 WEB_ORIGIN = os.getenv("WEISHI_WEB_ORIGIN", "http://127.0.0.1:5173")
 COOKIE_SECURE = os.getenv("WEISHI_COOKIE_SECURE", "true").casefold() == "true"
 SESSION_TTL_MINUTES = int(os.getenv("WEISHI_SESSION_TTL_MINUTES", "480"))

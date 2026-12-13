@@ -10,7 +10,7 @@
     },
     {
       "name": "account_blue",
-      "value": "#2459AD"
+      "value": "#095DCE"
     },
     {
       "name": "account_muted",
@@ -18,7 +18,7 @@
     },
     {
       "name": "account_ink",
-      "value": "#112A48"
+      "value": "#182339"
     },
     {
       "name": "account_paper",
@@ -34,11 +34,11 @@
     },
     {
       "name": "account_line",
-      "value": "#DCE5F2"
+      "value": "#E0E6EE"
     },
     {
       "name": "account_canvas",
-      "value": "#F4F7FC"
+      "value": "#F3F6FA"
     }
   ]
 }

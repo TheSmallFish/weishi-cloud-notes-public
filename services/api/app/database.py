@@ -1,15 +1,15 @@
-from collections.abc import Iterator
+from collections.abc import AsyncIterator, Iterator
 from functools import lru_cache
 from pathlib import Path
 
 from alembic.migration import MigrationContext
 from alembic.script import ScriptDirectory
-from fastapi import HTTPException, status
+from fastapi import Depends, HTTPException, Request, status
 from sqlalchemy import create_engine
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import DeclarativeBase, Session
 
-from .settings import database_url
+from .settings import DB_POOL_SIZE, database_url
 
 
 MIGRATIONS_DIR = Path(__file__).resolve().parents[1] / "migrations"
@@ -21,7 +21,10 @@ class Base(DeclarativeBase):
 
 @lru_cache
 def engine():
-    return create_engine(database_url(), pool_pre_ping=True, isolation_level="READ COMMITTED")
+    return create_engine(
+        database_url(), pool_pre_ping=True, isolation_level="READ COMMITTED",
+        pool_size=DB_POOL_SIZE, max_overflow=0,
+    )
 
 
 def verify_database_schema() -> None:
@@ -47,7 +50,16 @@ def verify_database_schema() -> None:
     raise RuntimeError(f"{mismatch} 请在 services/api 下运行 python -m alembic upgrade head，再启动服务。")
 
 
-def get_database() -> Iterator[Session]:
+async def database_slot(request: Request) -> AsyncIterator[None]:
+    # Wait asynchronously so that requests holding a connection can finish
+    # their synchronous work and release it even when all slots are taken.
+    async with request.app.state.database_slots:
+        yield
+
+
+def get_database(
+    _slot: None = Depends(database_slot, scope="function"),
+) -> Iterator[Session]:
     try:
         connection = engine()
     except KeyError:

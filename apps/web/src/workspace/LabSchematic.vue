@@ -1,64 +1,40 @@
 <script setup>
-import { FlaskConical } from 'lucide-vue-next'
-
 defineProps({ variant: { type: String, default: 'paper' } })
 </script>
 
 <template>
   <div class="lab-schematic" :data-variant="variant" aria-hidden="true">
-    <div class="lab-schematic__dial"><FlaskConical :size="36" :stroke-width="1.4" /></div>
-    <span class="lab-schematic__beam"></span>
+    <svg viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-linecap="round">
+      <circle cx="60" cy="60" r="54" opacity=".4" />
+      <g class="dial-scale">
+        <path v-for="tick in 48" :key="tick" :transform="'rotate(' + tick * 7.5 + ' 60 60)'"
+          :d="tick % 4 ? 'M60 10v2' : 'M60 9v6'" :opacity="tick % 4 ? .5 : 1" />
+      </g>
+      <circle cx="60" cy="60" r="41" stroke-opacity=".48" />
+      <path d="M33 60h54M60 28v64" stroke-dasharray="1 4" opacity=".35" />
+      <path class="solution" d="M42 69Q50 64 59 68T77 68L81 75Q84 82 76 82H44Q36 82 39 75Z" stroke="none" />
+      <path d="M50 35h20m-16 0v15L39 75q-3 7 5 7h32q8 0 5-7L66 50V35" stroke-width="2.6" stroke-linejoin="round" />
+      <path d="M60 43h5m-5 6h5m-5 6h8" stroke-width="1.6" />
+      <path class="trace" d="M1 66H27Q33 66 36 61T42 66Q46 73 50 62T56 65Q60 82 65 66T71 64Q74 70 79 66H119" stroke-width="2" />
+    </svg>
   </div>
 </template>
 
 <style scoped>
 .lab-schematic {
-  display: grid;
-  place-items: center;
-  position: relative;
-  overflow: hidden;
-  inline-size: clamp(4.5rem, 15vw, 10rem);
-  block-size: 5.75rem;
-  color: #2860a5;
-  background: linear-gradient(90deg, transparent 49%, #3973bb2b 50%, transparent 51%),
-    linear-gradient(0deg, transparent 49%, #3973bb2b 50%, transparent 51%);
-  background-size: 14px 14px;
-  border-radius: 12px;
-}
-.lab-schematic__dial {
-  display: grid;
-  place-items: center;
-  inline-size: 4.375rem;
-  aspect-ratio: 1;
-  border: 1px solid currentColor;
-  outline: 1px dashed currentColor;
-  outline-offset: 5px;
-  border-radius: 50%;
-}
-.lab-schematic__beam {
-  position: absolute;
-  inset-inline: 0;
-  height: 1px;
-  background: linear-gradient(90deg, transparent, currentColor, transparent);
-  opacity: 0;
-  animation: lab-readout 1.4s ease-out 1;
+  --signal: #007d86;
+  color: #2363ad; inline-size: clamp(76px, 10vw, 104px); aspect-ratio: 1;
 }
 .lab-schematic[data-variant="cover"] {
-  color: #d9efff;
-  background: #112e53ac;
-  inline-size: clamp(4.75rem, 13vw, 9rem);
-  block-size: clamp(4.75rem, 12vw, 8rem);
+  --signal: #83fff0;
+  color: white; inline-size: clamp(82px, 10vw, 134px);
+  border-radius: 50%; background: radial-gradient(circle, #08294dcb 44%, #0e2e4f70 63%, transparent 65%);
 }
-@keyframes lab-readout {
-  0% { transform: translateY(-38px); opacity: 0; }
-  35% { opacity: .78; }
-  100% { transform: translateY(38px); opacity: 0; }
-}
-@media (max-width: 520px) {
-  .lab-schematic__dial { inline-size: 3rem; }
-  .lab-schematic__dial svg { width: 1.55rem; height: 1.55rem; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .lab-schematic__beam { animation: none; }
+.lab-schematic svg { display: block; width: 100%; }
+.solution { fill: var(--signal); opacity: .25; }
+.trace { stroke: var(--signal); }
+@media (prefers-reduced-motion: no-preference) {
+  .trace { stroke-dasharray: 180; animation: lab-trace .9s ease-out; }
+  @keyframes lab-trace { from { stroke-dashoffset: 180; } to { stroke-dashoffset: 0; } }
 }
 </style>

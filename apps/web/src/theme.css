@@ -1,17 +1,23 @@
 :root {
   color-scheme: light;
-  --ink: #152746;
-  --muted: #50637d;
-  --navy: #132b50;
-  --accent: #235ab5;
-  --sky: #eaf2fc;
+  --ink: #182339;
+  --muted: #596980;
+  --navy: #11294c;
+  --accent: #095dce;
+  --sky: #eaf2ff;
   --paper: #fff;
-  --line: #dce5f2;
-  --canvas: #f1f5fb;
+  --line: #e0e6ee;
+  --canvas: #f3f6fa;
+  --control-radius: 13px;
+  --workspace-radius: 20px;
+  --workspace-shadow: 0 2px 4px #102b5004, 0 7px 22px #18395d08;
+  --segment-fill: #e6ecf4;
+  --segment-shadow: 0 1px 4px #15304a21, 0 0 0 1px #20304706;
+  --display-font: "Segoe UI Variable Display", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", sans-serif;
   --error-text: #912a2a;
   --error-bg: #fff2f0;
   color: var(--ink);
-  font-family: "Microsoft YaHei UI", "PingFang SC", system-ui, sans-serif;
+  font-family: "Segoe UI", "PingFang SC", "HarmonyOS Sans SC", "Microsoft YaHei UI", system-ui, sans-serif;
   line-height: 1.6;
 }
 
@@ -19,7 +25,16 @@
 body { margin: 0; background: var(--canvas); }
 h1, h2, p, dl, dd { margin: 0; }
 button, input, textarea { font: inherit; }
-button { cursor: pointer; }
+button { cursor: pointer; touch-action: manipulation; }
+h1, h2 { font-family: var(--display-font); }
+:root:has(.workspace-page) {
+  scroll-padding-block: var(--shell-header-height) var(--shell-bottom-inset, 0px);
+}
+:where(input, textarea, select) { accent-color: var(--accent); }
+@media (prefers-reduced-motion: no-preference) {
+  button { transition: background-color .16s, box-shadow .16s, color .16s, border-color .16s; }
+  :is(.primary,.secondary,.work-stat,.shell-tabs button):enabled:active { scale: .98; }
+}
 button:disabled { cursor: wait; opacity: .65; }
 :focus-visible { outline: 3px solid #5288df; outline-offset: 3px; }
 
@@ -51,11 +66,11 @@ h2 { font-size: 17px; }
 label { display: block; margin: 11px 0 5px; font-size: 14px; font-weight: 650; }
 input {
   width: 100%; min-height: 45px; padding: 9px 12px; color: var(--ink);
-  border-radius: 9px; background: #fbfdff; border: 1px solid #bed0e5;
+  border-radius: var(--control-radius); background: var(--paper); border: 1px solid #c4cfde;
 }
 textarea {
   display: block; width: 100%; min-width: 0; min-height: 5.75rem; padding: 10px 12px;
-  margin-top: 6px; border: 1px solid #bed0e5; border-radius: 10px;
+  margin-top: 6px; border: 1px solid #c4cfde; border-radius: var(--control-radius);
   color: var(--ink); background: #fbfdff; line-height: 1.55; resize: vertical;
 }
 textarea::placeholder { color: var(--muted); }
@@ -63,11 +78,12 @@ textarea:disabled { color: var(--muted); background: var(--canvas); resize: none
 .password-control { position: relative; }
 .password-control input { padding-right: 64px; }
 .password-control .quiet { position: absolute; right: 10px; top: 7px; }
-.primary, .secondary, .quiet { border-radius: 8px; font-weight: 650; }
-.primary, .secondary { padding: 10px 16px; min-height: 44px; }
+.primary, .secondary, .quiet { border-radius: var(--control-radius); font-weight: 650; }
+.primary, .secondary { padding: 9px 14px; min-height: 44px; }
 .primary { width: 100%; margin: 16px 0 7px; background: var(--accent); color: var(--paper); border: 0; }
-.primary:hover { background: var(--navy); }
-.secondary { background: var(--sky); border: 1px solid var(--line); color: var(--navy); }
+.primary:enabled:hover { background: #064fb6; }
+.secondary:enabled:hover:not(.danger) { background: #dbeaff; }
+.secondary { background: var(--sky); border: 1px solid transparent; color: var(--accent); }
 .quiet { background: transparent; border: 0; color: var(--accent); font-size: 13px; padding: 5px; }
 .role-options { display: grid; gap: 10px; margin-bottom: 10px; }
 .error { margin-top: 12px; padding: 8px 11px; border-radius: 6px; background: var(--error-bg); color: var(--error-text); font-size: 14px; }
@@ -88,6 +104,4 @@ button.danger-text { color: #982d30; }
   scrollbar-width: thin;
 }
 .scroll-list { display: grid; gap: 9px; }
-.compact-pager { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.compact-pager span { font-size: 13px; color: var(--muted); }
 .list-window { display: grid; gap: 10px; min-width: 0; }

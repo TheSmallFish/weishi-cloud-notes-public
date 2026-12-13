@@ -4,7 +4,7 @@ import ConfirmAction from '../workspace/ConfirmAction.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import { useNotice } from '../workspace/useNotice.js'
 import { computed, nextTick, ref, watch } from 'vue'
-import { Archive, BookOpen, CirclePlus, Search } from 'lucide-vue-next'
+import { Archive, ArrowRight, BookOpen, CirclePlus, Search } from 'lucide-vue-next'
 import SectionTabs from '../workspace/SectionTabs.vue'
 import { at, lab, operationKey } from '../labs/labApi.js'
 import { courses } from '../api/courses.js'
@@ -166,13 +166,17 @@ watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate:
     <PagedList :items="visible" label="我的课程分页" v-if="section !== 'enrol' && visible.length" :reset-key="section + ':' + courseQuery" v-slot="{ rows }">
       <div class="course-grid">
         <article v-for="course in rows" :key="course.id">
-          <div class="course-meta">{{ course.term }} · {{ course.teacher_name }}</div>
+          <div class="course-meta course-heading">
+            <BookOpen :size="17" aria-hidden="true" /><span>{{ course.term }} · {{ course.teacher_name }}</span>
+          </div>
           <h2>{{ course.name }}</h2>
           <p v-if="course.description">{{ course.description }}</p>
           <p v-if="role === 'teacher'" class="course-meta">{{ modeLabels[course.join_mode] }} · {{ course.member_count }} 位学生</p>
           <p v-if="course.join_code" class="course-code">课程码 <code>{{ course.join_code }}</code></p>
           <div class="controls course-card__actions">
-            <button class="secondary" type="button" @click="emit('open', { id: course.id, courses: work.mine })">打开实验工作区</button>
+            <button class="secondary" type="button" @click="emit('open', { id: course.id, courses: work.mine })">
+              打开实验工作区 <ArrowRight :size="16" aria-hidden="true" />
+            </button>
             <ConfirmAction v-if="role === 'teacher' && course.can_delete" label="删除课程"
               :message="'删除「' + course.name + '」及其课程码？'" :busy="busy" @confirm="removeCourse(course)" />
           </div>
@@ -194,7 +198,9 @@ watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate:
       <PagedList :items="work.available" label="开放选课分页" v-if="work?.available.length" :reset-key="activeSearch" v-slot="{ rows }">
         <div class="course-grid">
           <article v-for="course in rows" :key="course.id">
-            <div class="course-meta">{{ course.term }} · {{ course.teacher_name }}</div>
+            <div class="course-meta course-heading">
+              <BookOpen :size="17" aria-hidden="true" /><span>{{ course.term }} · {{ course.teacher_name }}</span>
+            </div>
             <h2>{{ course.name }}</h2>
             <p v-if="course.description">{{ course.description }}</p>
             <button class="secondary" type="button" :disabled="busy" @click="previewJoin(course.id)">选课</button>
@@ -239,16 +245,24 @@ watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate:
 .inline { width: auto; margin: 0; }
 .course-note,.course-meta { color: var(--muted); font-size: 14px; }
 .course-meta { font-size: 13px; }
-.course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(245px, 100%), 1fr)); gap: 14px; }
-article,.course-form { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 16px; overflow-wrap: anywhere; }
-article { border-top: 3px solid var(--accent); display: grid; align-content: start; gap: 8px; }
-article button,.reload { justify-self: start; }
+.course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(285px, 100%), 1fr)); gap: 14px; }
+article,.course-form { background: var(--paper); border: 1px solid var(--line); border-radius: var(--workspace-radius); padding: 19px; overflow-wrap: anywhere; box-shadow: var(--workspace-shadow); }
+article { display: flex; flex-direction: column; gap: 9px; align-items: start; }
+article h2 { font-size: 19px; }
+article p { font-size: 14px; }
+.course-heading { display: flex; gap: 8px; align-items: center; }
+.course-heading svg { flex-shrink: 0; color: var(--accent); }
+.course-card__actions, article > button { margin-top: auto; }
+.course-card__actions { padding-top: 8px; }
+article .secondary { display: inline-flex; align-items: center; gap: 9px; font-size: 14px; }
+article:focus-within { border-color: var(--accent); }
+.reload { justify-self: start; }
 .course-card__actions { align-items: flex-start; }
 .course-code code { background: var(--sky); border-radius: 4px; padding: 3px 5px; }
 .course-form { display: grid; gap: 12px; }
 .courses label { margin: 0; }
 label input,label select,label textarea { display: block; width: 100%; margin-top: 4px; }
-select { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: 8px; padding: 8px; background: var(--paper); }
+select { font: inherit; color: inherit; border: 1px solid var(--line); border-radius: var(--control-radius); padding: 8px; background: var(--paper); }
 .course-dialog h3 { font-size: 17px; margin: 0; }
 .course-dialog p { color: var(--muted); }
 .course-dialog__warning { border-radius: 10px; background: #fff5e5; color: #704615; padding: 12px; font-size: 14px; }

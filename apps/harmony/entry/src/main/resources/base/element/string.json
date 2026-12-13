@@ -53,6 +53,10 @@
       "value": "登录"
     },
     {
+      "name": "password_placeholder",
+      "value": "输入密码"
+    },
+    {
       "name": "account_password",
       "value": "密码"
     },

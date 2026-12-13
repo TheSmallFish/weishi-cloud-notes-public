@@ -1,4 +1,6 @@
 <script setup>
+import FilePicker, { fileTypes } from '../workspace/FilePicker.vue'
+import ReadingTable from './ReadingTable.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import { computed, nextTick, onBeforeUnmount, ref } from 'vue'
 import ReadingChart from './ReadingChart.vue'
@@ -35,14 +37,10 @@ async function add() {
   if (!writable.value || atReadingLimit.value) return
   record.value.rows.push({ values: Object.fromEntries(props.task.definition.fields.map((field) => [field.key, null])), note: '' })
   await nextTick()
-  const table = readingsTable.value
-  table?.querySelector('tbody tr:last-child input')?.focus({ preventScroll: true })
-  if (table) table.scrollTop = table.scrollHeight
+  readingsTable.value?.focusLast()
 }
-async function choose(event) {
-  const selected = event.target.files[0]
-  event.target.value = ''
-  if (!selected || uploading.value) return
+async function choose(selected) {
+  if (uploading.value) return
   if (photoPreview.value) URL.revokeObjectURL(photoPreview.value)
   file.value = selected
   photoPreview.value = URL.createObjectURL(selected)
@@ -99,49 +97,49 @@ onBeforeUnmount(() => {
         <button class="primary lab-inline" @click="resolve(true)">使用本机记录</button></div>
     </section>
     <section v-if="task.definition.steps.length" class="lab-form">
-      <h3>个人步骤清单</h3>
+      <div class="lab-head">
+        <h3>个人步骤清单</h3>
+        <span class="lab-meta">已完成 {{ record.steps.length }} / {{ task.definition.steps.length }}</span>
+      </div>
+      <progress class="step-progress" aria-label="实验步骤完成情况" :max="task.definition.steps.length" :value="record.steps.length"></progress>
       <div class="scroll-region scroll-list" tabindex="0" aria-label="实验步骤">
         <label v-for="(step, index) in task.definition.steps" :key="index" class="lab-check">
           <input v-model="record.steps" type="checkbox" :value="index" :disabled="!writable">{{ step }}
         </label>
       </div>
     </section>
-    <div ref="readingsTable" class="lab-table-wrap scroll-region" tabindex="0" aria-label="原始读数表"><table class="lab-table">
-      <thead><tr><th v-for="field in task.definition.fields" :key="field.key">{{ field.label }} {{ field.unit }}</th><th>备注</th><th v-if="writable">操作</th></tr></thead>
-      <tbody>
-        <tr v-for="(row, index) in record.rows" :key="index">
-          <td v-for="field in task.definition.fields" :key="field.key">
-            <input v-if="writable" v-model.number="row.values[field.key]" type="number" step="any" :aria-label="field.label">
-            <template v-else>{{ row.values[field.key] }}</template>
-          </td>
-          <td><input v-if="writable" v-model="row.note" aria-label="本行备注"><template v-else>{{ row.note }}</template></td>
-          <td v-if="writable" class="lab-reading-operation"><button class="quiet" @click="record.rows.splice(index, 1)">移除</button></td>
-        </tr>
-      </tbody>
-    </table></div>
+    <ReadingTable ref="readingsTable" :fields="task.definition.fields" :rows="record.rows" :editable="writable"
+      @remove="record.rows.splice($event, 1)">
+      <template v-if="writable" #value="{ row, field }">
+        <input v-model.number="row.values[field.key]" type="number" step="any" :aria-label="field.label">
+      </template>
+      <template v-if="writable" #note="{ row }">
+        <input v-model="row.note" aria-label="本行备注">
+      </template>
+    </ReadingTable>
+    <div v-if="writable" class="lab-reading-actions">
+      <button class="secondary" :disabled="atReadingLimit" aria-describedby="journal-reading-limit" @click="add">新增读数</button>
+      <span id="journal-reading-limit" class="lab-note" role="status">
+        {{ record.rows.length }}/{{ task.journal_row_limit }} 行
+        <template v-if="overReadingLimit">，请移除超出上限的读数后保存。</template>
+        <template v-else-if="atReadingLimit">，已达上限。</template>
+      </span>
+    </div>
     <label>实验备注<textarea v-model="record.notes" rows="3" :disabled="!writable"
       placeholder="记录测量条件、异常情况或补充说明"></textarea></label>
     <div class="controls">
-      <div v-if="writable" class="lab-reading-actions">
-        <button class="secondary" :disabled="atReadingLimit" aria-describedby="journal-reading-limit" @click="add">新增读数</button>
-        <span id="journal-reading-limit" class="lab-note" role="status">
-          {{ record.rows.length }}/{{ task.journal_row_limit }} 行
-          <template v-if="overReadingLimit">，请移除超出上限的读数后保存。</template>
-          <template v-else-if="atReadingLimit">，已达上限。</template>
-        </span>
-      </div>
       <button v-if="writable" class="primary lab-inline" :disabled="busy || !!conflict || overReadingLimit" @click="flush(true)">保存记录</button>
       <a class="lab-link" :href="labPath + '/tasks/' + task.id + '/readings.csv'">导出已保存读数 CSV</a>
     </div>
     <ReadingChart :fields="task.definition.fields" :rows="record.rows" :export-path="labPath + '/tasks/' + task.id + '/chart.svg'" />
-    <section class="lab-inset lab-upload">
+    <section class="lab-inset lab-space">
       <h3>现场照片</h3>
       <div v-if="writable" class="lab-chips">
-        <label>拍照<input type="file" accept="image/jpeg,image/png,image/webp" capture="environment" :disabled="uploading" @change="choose"></label>
-        <label>选择图片<input type="file" accept="image/jpeg,image/png,image/webp" :disabled="uploading" @change="choose"></label>
+        <FilePicker label="拍照" :accept="fileTypes.images" capture="environment" :disabled="uploading" @select="choose" />
+        <FilePicker label="选择图片" :accept="fileTypes.images" :disabled="uploading" @select="choose" />
       </div>
       <div v-if="file" ref="photoUploadPanel" class="lab-files lab-photo-preview"><figure><img :src="photoPreview" alt="待上传图片预览"><figcaption>{{ file.name }}</figcaption></figure>
-        <button class="secondary" :disabled="uploading" @click="send">{{ uploading ? '正在上传…' : '上传或重试' }}</button></div>
+        <button class="secondary" :disabled="uploading" @click="send">{{ uploading ? '正在上传…' : '上传照片' }}</button></div>
       <div class="scroll-region lab-files" tabindex="0" aria-label="实验照片">
         <figure v-for="item in task.images" :key="item.id"><a :href="labPath + '/materials/' + item.id">
           <img :src="labPath + '/materials/' + item.id" :alt="item.name"></a><figcaption>{{ item.name }}</figcaption>
@@ -152,3 +150,10 @@ onBeforeUnmount(() => {
     </section>
   </section>
 </template>
+
+<style scoped>
+.step-progress { width: 100%; height: 6px; border: 0; border-radius: 6px; overflow: hidden; accent-color: var(--accent); }
+.step-progress::-webkit-progress-bar { background: var(--segment-fill); }
+.step-progress::-webkit-progress-value { background: var(--accent); }
+.lab-reading-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; }
+</style>

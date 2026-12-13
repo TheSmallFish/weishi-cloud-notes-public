@@ -1,4 +1,7 @@
 <script setup>
+import LabEntry from './LabEntry.vue'
+import LabState from './LabState.vue'
+import FilePicker, { fileTypes } from '../workspace/FilePicker.vue'
 import { downloadFile } from '../api/request.js'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList, { TABLE_PAGE_SIZE } from '../workspace/PagedList.vue'
@@ -134,9 +137,7 @@ function saveParticipant() {
     loadParticipant()
   }, added ? '实验已补派，学生会收到通知。' : '已更新个人安排。')
 }
-function sendFile(event) {
-  const file = event.target.files[0]
-  if (!file) return
+function sendFile(file) {
   return run(async () => {
     await upload(prefix + '/materials', file, { kind: 'task' })
     await refresh()
@@ -155,9 +156,10 @@ onMounted(() => run(refresh))
           <h1>{{ task.title }}</h1>
           <p class="lab-meta">报告截止 {{ at(task.effective_due) }}</p>
           <div class="lab-context__tags">
-            <span class="lab-state">{{ stateLabels[task.status] }}</span>
+            <LabState prefix="实验" :state="task.status" />
             <span v-if="task.exempt" class="lab-state">免交报告</span>
-            <span v-else-if="task.report && task.report.state !== 'draft'" class="lab-state">{{ stateLabels[task.report.state] }}</span>
+            <LabState v-else-if="task.report && task.status !== 'withdrawn' && (tab === 'report' || task.report.state !== 'draft')"
+              :state="task.report.state" :prefix="task.report.state === 'graded' ? '成绩' : '报告'" />
           </div>
         </div>
         <LabSchematic />
@@ -207,7 +209,8 @@ onMounted(() => run(refresh))
           <h3>实验资料</h3>
           <p v-if="!task.resources.length" class="lab-note">暂无资料。</p>
           <div class="lab-chips scroll-region" role="region" tabindex="0" aria-label="实验资源"><a v-for="item in task.resources" :key="item.id" class="lab-link" :href="labPath + '/materials/' + item.id">{{ item.name }}</a></div>
-          <label v-if="canEdit && task.status !== 'withdrawn'" class="lab-upload">上传 PDF 或图片<input type="file" accept="application/pdf,image/jpeg,image/png,image/webp" @change="sendFile"></label>
+          <FilePicker v-if="canEdit && task.status !== 'withdrawn'" label="上传 PDF 或图片"
+            :accept="fileTypes.documents" :disabled="busy" @select="sendFile" />
         </section>
         <div v-if="canEdit && task.status === 'published'" class="controls">
           <button class="secondary" @click="showSchedule">延期或更正内容</button>
@@ -270,12 +273,11 @@ onMounted(() => run(refresh))
         </div>
         <p v-if="!reports.length" class="lab-note">没有符合条件的正式报告。</p>
         <PagedList :items="reports" label="批阅队列分页" :reset-key="queue + ':' + queueFilter" v-slot="{ rows }">
-          <div v-for="row in rows" :key="row.id" class="lab-card lab-head">
-            <div><strong>{{ row.student }}</strong><p class="lab-meta">版本 {{ row.number }} · {{ at(row.submitted_at) }}</p>
-              <span class="lab-state">{{ stateLabels[row.state] }}</span>
-              <span v-if="row.return_overdue" class="lab-state">重交逾期</span></div>
-            <button class="secondary" @click="emit('version', row.id, 'review')">查看正式报告</button>
-          </div>
+          <LabEntry v-for="row in rows" :key="row.id" :title="row.student" :state="row.state"
+            action="查看正式报告" @open="emit('version', row.id, 'review')">
+            <template v-if="row.return_overdue" #badge><span class="lab-state overdue">重交逾期</span></template>
+            <p class="lab-meta">版本 {{ row.number }} · {{ at(row.submitted_at) }}</p>
+          </LabEntry>
         </PagedList>
       </template>
       <template v-else>
@@ -301,7 +303,7 @@ onMounted(() => run(refresh))
                 <td>{{ row.student }}<small v-if="row.historical">（历史）</small></td>
                 <td><p v-for="(item, index) in row.attendance" :key="index">{{ item.label }} · {{ stateLabels[item.status] }}</p></td>
                 <td>{{ row.quiz_submitted ? '已交' : '未交' }}<template v-if="row.quiz_score !== null"> · {{ row.quiz_score }} 分</template></td>
-                <td>{{ stateLabels[row.state] }}</td><td>{{ row.score ?? '—' }}</td></tr></tbody>
+                <td><LabState :state="row.state" /></td><td>{{ row.score ?? '—' }}</td></tr></tbody>
             </table></div>
           </PagedList>
         </template>

@@ -24,7 +24,7 @@ import { AccountView, AuthResult, changePassword, signIn, signOut } from '../net
 const STARTUP_MS: number = 2000;
 const FULL_WIDTH: string = '100%';
 const FORM_SPACING: number = 12;
-const FIELD_HEIGHT: number = 46;
+const FIELD_HEIGHT: number = 50;
 
 enum AccountStep {
   Login,
@@ -225,9 +225,9 @@ struct Index {
   LoginInputStyle() {
     .width(FULL_WIDTH)
     .height(FIELD_HEIGHT)
-    .backgroundColor('#F7FAFD')
-    .border({ width: 1, color: '#C6D7E8' })
-    .borderRadius(11)
+    .backgroundColor($r('app.color.account_canvas'))
+    .border({ width: 1, color: $r('app.color.account_line') })
+    .borderRadius(13)
   }
 
   @Builder
@@ -250,7 +250,7 @@ struct Index {
             .fontColor($r('app.color.account_blue')).fontSize(14)
             .onClick(() => { this.help = !this.help; })
         }.width(FULL_WIDTH)
-        TextInput({ text: this.password })
+        TextInput({ text: this.password, placeholder: $r('app.string.password_placeholder') })
           .LoginInputStyle().fontColor($r('app.color.account_ink')).type(InputType.Password).enabled(!this.busy)
           .enterKeyType(EnterKeyType.Go).onSubmit(() => { this.login(); })
           .onChange((value: string) => { this.password = value; })
@@ -259,7 +259,7 @@ struct Index {
         Text($r('app.string.password_help_detail')).fontSize(14).fontColor($r('app.color.account_muted'))
       }
       Button(this.busy ? $r('app.string.login_loading') : $r('app.string.account_login'), { type: ButtonType.Normal })
-        .width(FULL_WIDTH).height(FIELD_HEIGHT).borderRadius(11).enabled(!this.busy)
+        .width(FULL_WIDTH).height(FIELD_HEIGHT).borderRadius(FIELD_HEIGHT / 2).enabled(!this.busy)
         .backgroundColor($r('app.color.account_blue')).onClick(() => { this.login(); })
     }
     .width(FULL_WIDTH)
@@ -274,16 +274,16 @@ struct Index {
       if (!this.account?.must_change_password) {
         Text($r('app.string.current_password')).fontSize(14)
         TextInput({ text: this.current, placeholder: $r('app.string.current_password') })
-          .height(FIELD_HEIGHT).type(InputType.Password).enabled(!this.busy)
+          .LoginInputStyle().fontColor($r('app.color.account_ink')).type(InputType.Password).enabled(!this.busy)
           .onChange((value: string) => { this.current = value; })
       }
       Text($r('app.string.new_password')).fontSize(14)
       TextInput({ text: this.next, placeholder: $r('app.string.new_password') })
-        .height(FIELD_HEIGHT).type(InputType.Password).enabled(!this.busy)
+        .LoginInputStyle().fontColor($r('app.color.account_ink')).type(InputType.Password).enabled(!this.busy)
         .onChange((value: string) => { this.next = value; })
       Text($r('app.string.confirm_password')).fontSize(14)
       TextInput({ text: this.repeated, placeholder: $r('app.string.confirm_password') })
-        .height(FIELD_HEIGHT).type(InputType.Password).enabled(!this.busy)
+        .LoginInputStyle().fontColor($r('app.color.account_ink')).type(InputType.Password).enabled(!this.busy)
         .onChange((value: string) => { this.repeated = value; })
       Button(this.busy ? $r('app.string.saving_password') : $r('app.string.save_password'))
         .width(FULL_WIDTH).height(FIELD_HEIGHT).backgroundColor($r('app.color.account_blue'))

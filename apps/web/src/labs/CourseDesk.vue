@@ -1,9 +1,11 @@
 <script setup>
+import LabEntry from './LabEntry.vue'
+import LabState from './LabState.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import { computed, onMounted, ref } from 'vue'
-import { BookOpen, ClipboardList, Megaphone, Settings, Users } from 'lucide-vue-next'
+import { BookOpen, ClipboardList, Clock3, MapPin, Megaphone, Settings, Users } from 'lucide-vue-next'
 import SectionTabs from '../workspace/SectionTabs.vue'
 import { courses as workspaceCourses } from '../api/courses.js'
 import DefinitionForm from './DefinitionForm.vue'
@@ -177,13 +179,18 @@ onMounted(() => run(async () => {
         </div>
         <p v-if="!filteredTasks.length" class="lab-note">当前没有符合条件的实验。</p>
         <PagedList :items="filteredTasks" label="实验任务分页" :reset-key="taskQuery + ':' + taskState" v-slot="{ rows }">
-          <article v-for="task in rows" :key="task.id" class="lab-card">
-            <div class="lab-head"><h3>{{ task.title }}</h3>
-              <span class="lab-state">{{ stateLabels[course.teacher ? task.status : task.report_state] }}</span></div>
-            <p class="lab-meta">截止 {{ at(task.effective_due) }}<template v-if="course.teacher"> · {{ task.pending }} 份待批阅</template></p>
-            <p v-if="task.next_meeting" class="lab-meta">近期课次 {{ at(task.next_meeting.starts_at) }} · {{ task.next_meeting.place }}</p>
-            <div class="controls"><button class="secondary" @click="emit('task', task.id)">打开实验</button></div>
-          </article>
+          <LabEntry v-for="task in rows" :key="task.id" :title="task.title" action="打开实验"
+            :state="course.teacher || task.status === 'withdrawn' ? task.status : task.report_state"
+            @open="emit('task', task.id)">
+            <p class="lab-meta">
+              <Clock3 :size="15" aria-hidden="true" />
+              <span>截止 {{ at(task.effective_due) }}<template v-if="course.teacher"> · {{ task.pending }} 份待批阅</template></span>
+            </p>
+            <p v-if="task.next_meeting" class="lab-meta">
+              <MapPin :size="15" aria-hidden="true" />
+              <span>近期课次 {{ at(task.next_meeting.starts_at) }} · {{ task.next_meeting.place }}</span>
+            </p>
+          </LabEntry>
         </PagedList>
       </template>
       <template v-else-if="tab === 'announcements'">
@@ -207,7 +214,7 @@ onMounted(() => run(async () => {
         <p v-if="!course.requests.length" class="lab-note">暂无申请。</p>
         <PagedList :items="course.requests" label="出勤申请分页" v-slot="{ rows }">
           <article v-for="row in rows" :key="row.id" class="lab-card">
-            <div class="lab-head"><h3>{{ row.student }} · {{ requestLabels[row.kind] }}</h3><span class="lab-state">{{ stateLabels[row.status] }}</span></div>
+            <div class="lab-head"><h3>{{ row.student }} · {{ requestLabels[row.kind] }}</h3><LabState :state="row.status" /></div>
             <p class="lab-wrap">{{ row.reason }}</p>
             <a v-if="row.evidence_id" :href="labPath + '/materials/' + row.evidence_id" download>下载证明材料</a>
             <p v-if="row.decision" class="lab-note">处理意见 {{ row.decision }}</p>

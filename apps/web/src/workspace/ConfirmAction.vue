@@ -23,7 +23,7 @@ async function toggle(value) {
       <p>{{ message }}</p>
       <div class="controls">
         <button ref="cancel" class="secondary" type="button" :disabled="busy" @click="toggle(false)">取消</button>
-        <button class="danger" type="button" :disabled="busy" @click="emit('confirm')">{{ confirmLabel }}</button>
+        <button class="secondary danger" type="button" :disabled="busy" @click="emit('confirm')">{{ confirmLabel }}</button>
       </div>
     </div>
   </div>

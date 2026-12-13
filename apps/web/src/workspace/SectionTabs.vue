@@ -1,5 +1,6 @@
 <script setup>
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 
 const props = defineProps({ items: Array, active: String, label: String, disabled: Boolean })
 defineEmits(['select'])
@@ -16,21 +17,41 @@ function updateScroll() {
   moreRight.value = scrollWidth - clientWidth - scrollLeft > scrollTolerance
 }
 
+// Reserve the faded edges only on sides that have more content.
+function reveal(button) {
+  const nav = bar.value
+  if (!nav || !button) return
+  const bounds = nav.getBoundingClientRect()
+  const item = button.getBoundingClientRect()
+  const inset = parseFloat(getComputedStyle(nav).scrollPaddingLeft) || 0
+  const left = bounds.left + (nav.scrollLeft > scrollTolerance ? inset : 0)
+  const right = bounds.right - (nav.scrollWidth - nav.clientWidth - nav.scrollLeft > scrollTolerance ? inset : 0)
+  if (item.left < left) nav.scrollLeft -= left - item.left
+  else if (item.right > right) nav.scrollLeft += item.right - right
+}
+
+function onTabFocus(event) {
+  if (event.currentTarget.matches(':focus-visible')) reveal(event.currentTarget)
+}
+
 function revealActive() {
-  const target = bar.value
-  const selected = target?.querySelector('[aria-current="page"]')
-  if (selected) {
-    const bounds = target.getBoundingClientRect()
-    const button = selected.getBoundingClientRect()
-    if (button.left < bounds.left || button.right > bounds.right) target.scrollLeft += button.left - bounds.left
-  }
+  reveal(bar.value?.querySelector('[aria-current="page"]'))
   updateScroll()
+}
+
+function move(direction) {
+  const nav = bar.value
+  const step = nav.clientWidth - 2 * parseFloat(getComputedStyle(nav).scrollPaddingLeft)
+  nav.scrollBy({
+    left: direction * Math.max(1, step),
+    behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
+  })
 }
 
 watch(() => [props.active, props.items], revealActive, { flush: 'post' })
 
 onMounted(() => {
-  observer = new ResizeObserver(updateScroll)
+  observer = new ResizeObserver(revealActive)
   observer.observe(bar.value)
   revealActive()
 })
@@ -38,35 +59,44 @@ onBeforeUnmount(() => observer?.disconnect())
 </script>
 
 <template>
-  <div class="section-tab-rail" :class="{ 'section-tab-rail--left': moreLeft, 'section-tab-rail--right': moreRight }">
+  <div class="section-tab-rail">
+    <button v-if="moreLeft" class="tab-arrow tab-arrow--left" type="button" aria-label="向左查看更多标签" @click="move(-1)">
+      <ChevronLeft :size="18" aria-hidden="true" />
+    </button>
     <nav ref="bar" class="workspace-sections" :aria-label="label" @scroll.passive="updateScroll">
       <button v-for="item in items" :key="item.id" type="button" :disabled="disabled"
-        :aria-current="active === item.id ? 'page' : undefined" @click="$emit('select', item.id)">
+        :aria-current="active === item.id ? 'page' : undefined" @focus="onTabFocus" @click="$emit('select', item.id)">
         <component v-if="item.icon" :is="item.icon" :size="16" aria-hidden="true" />{{ item.label }}
       </button>
     </nav>
+    <button v-if="moreRight" class="tab-arrow tab-arrow--right" type="button" aria-label="向右查看更多标签" @click="move(1)">
+      <ChevronRight :size="18" aria-hidden="true" />
+    </button>
   </div>
 </template>
 
 <style scoped>
-.section-tab-rail { --section-tab-fill: #eaf0f9; position: relative; min-width: 0; }
-.section-tab-rail--left::before,
-.section-tab-rail--right::after {
-  content: '';
+.section-tab-rail {
+  --section-tab-fill: var(--segment-fill);
+  --tab-arrow-width: 32px;
+  position: relative;
+  min-width: 0;
+}
+.workspace-sections { scroll-padding-inline: var(--tab-arrow-width); }
+.tab-arrow {
   position: absolute;
   z-index: 1;
-  inset-block: 4px;
-  width: 22px;
-  pointer-events: none;
+  inset-block: 2px;
+  width: var(--tab-arrow-width);
+  padding: 0;
+  display: grid;
+  place-items: center;
+  border: 0;
+  border-radius: 9px;
+  color: var(--accent);
+  background: linear-gradient(var(--fade-direction), var(--section-tab-fill) 55%, transparent);
 }
-.section-tab-rail--left::before {
-  left: 0;
-  border-radius: 8px 0 0 8px;
-  background: linear-gradient(to right, var(--line), transparent);
-}
-.section-tab-rail--right::after {
-  right: 0;
-  border-radius: 0 8px 8px 0;
-  background: linear-gradient(to left, var(--line), transparent);
-}
+.tab-arrow--left { left: 0; --fade-direction: to right; }
+.tab-arrow--right { right: 0; --fade-direction: to left; }
+.tab-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
 </style>
