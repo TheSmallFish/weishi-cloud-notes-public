@@ -5,55 +5,70 @@ import { ChevronLeft, ChevronRight } from 'lucide-vue-next'
 const props = defineProps({ items: Array, active: String, label: String, disabled: Boolean })
 defineEmits(['select'])
 const bar = ref(null)
-const scrollTolerance = 2
 const moreLeft = ref(false)
 const moreRight = ref(false)
 let observer
+let pageSize = 0
+let stride = 0
+
+function firstVisible() {
+  return stride ? Math.round(bar.value.scrollLeft / stride) : 0
+}
 
 function updateScroll() {
-  if (!bar.value) return
-  const { scrollWidth, clientWidth, scrollLeft } = bar.value
-  moreLeft.value = scrollLeft > scrollTolerance
-  moreRight.value = scrollWidth - clientWidth - scrollLeft > scrollTolerance
+  const first = firstVisible()
+  moreLeft.value = first > 0
+  moreRight.value = first + pageSize < props.items.length
 }
 
-// Reserve the faded edges only on sides that have more content.
 function reveal(button) {
-  const nav = bar.value
-  if (!nav || !button) return
-  const bounds = nav.getBoundingClientRect()
-  const item = button.getBoundingClientRect()
-  const inset = parseFloat(getComputedStyle(nav).scrollPaddingLeft) || 0
-  const left = bounds.left + (nav.scrollLeft > scrollTolerance ? inset : 0)
-  const right = bounds.right - (nav.scrollWidth - nav.clientWidth - nav.scrollLeft > scrollTolerance ? inset : 0)
-  if (item.left < left) nav.scrollLeft -= left - item.left
-  else if (item.right > right) nav.scrollLeft += item.right - right
-}
-
-function onTabFocus(event) {
-  if (event.currentTarget.matches(':focus-visible')) reveal(event.currentTarget)
+  if (!button || !stride) return
+  const index = Array.from(bar.value.children).indexOf(button)
+  const first = firstVisible()
+  if (index < first) bar.value.scrollLeft = index * stride
+  else if (index >= first + pageSize) bar.value.scrollLeft = (index - pageSize + 1) * stride
+  updateScroll()
 }
 
 function revealActive() {
-  reveal(bar.value?.querySelector('[aria-current="page"]'))
+  reveal(bar.value.querySelector('[aria-current="page"]'))
+}
+
+function layout() {
+  const nav = bar.value
+  // Measure the natural buttons first so wide layouts keep their original spacing.
+  nav.classList.remove('paged')
+  pageSize = props.items.length
+  stride = 0
+  if (nav.clientWidth && nav.scrollWidth > nav.clientWidth) {
+    const style = getComputedStyle(nav)
+    const gap = parseFloat(style.columnGap)
+    const widest = Math.max(...Array.from(nav.children, button => button.getBoundingClientRect().width))
+    // Keep both arrow slots reserved so reaching an edge never shifts the snap points.
+    nav.classList.add('paged')
+    const width = nav.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight)
+    pageSize = Math.max(1, Math.floor((width + gap) / (widest + gap)))
+    stride = (width + gap) / pageSize
+    nav.style.setProperty('--tab-size', `${stride - gap}px`)
+    revealActive()
+  }
   updateScroll()
 }
 
 function move(direction) {
-  const nav = bar.value
-  const step = nav.clientWidth - 2 * parseFloat(getComputedStyle(nav).scrollPaddingLeft)
-  nav.scrollBy({
-    left: direction * Math.max(1, step),
+  const first = Math.max(0, Math.min(props.items.length - pageSize, firstVisible() + direction * pageSize))
+  bar.value.scrollTo({
+    left: first * stride,
     behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'instant' : 'smooth',
   })
 }
 
-watch(() => [props.active, props.items], revealActive, { flush: 'post' })
+watch(() => props.items, layout, { flush: 'post' })
+watch(() => props.active, revealActive, { flush: 'post' })
 
 onMounted(() => {
-  observer = new ResizeObserver(revealActive)
-  observer.observe(bar.value)
-  revealActive()
+  observer = new ResizeObserver(layout)
+  observer.observe(bar.value.parentElement)
 })
 onBeforeUnmount(() => observer?.disconnect())
 </script>
@@ -65,7 +80,7 @@ onBeforeUnmount(() => observer?.disconnect())
     </button>
     <nav ref="bar" class="workspace-sections" :aria-label="label" @scroll.passive="updateScroll">
       <button v-for="item in items" :key="item.id" type="button" :disabled="disabled"
-        :aria-current="active === item.id ? 'page' : undefined" @focus="onTabFocus" @click="$emit('select', item.id)">
+        :aria-current="active === item.id ? 'page' : undefined" @focus="reveal($event.currentTarget)" @click="$emit('select', item.id)">
         <component v-if="item.icon" :is="item.icon" :size="16" aria-hidden="true" />{{ item.label }}
       </button>
     </nav>
@@ -81,11 +96,21 @@ onBeforeUnmount(() => observer?.disconnect())
   --tab-arrow-width: 32px;
   position: relative;
   min-width: 0;
+  border-radius: 15px;
+  background: var(--section-tab-fill);
 }
-.workspace-sections { scroll-padding-inline: var(--tab-arrow-width); }
+.workspace-sections.paged {
+  margin-inline: var(--tab-arrow-width);
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 4px;
+}
+.workspace-sections.paged button {
+  flex: 0 0 var(--tab-size);
+  min-width: 0;
+  scroll-snap-align: start;
+}
 .tab-arrow {
   position: absolute;
-  z-index: 1;
   inset-block: 2px;
   width: var(--tab-arrow-width);
   padding: 0;
@@ -94,9 +119,9 @@ onBeforeUnmount(() => observer?.disconnect())
   border: 0;
   border-radius: 9px;
   color: var(--accent);
-  background: linear-gradient(var(--fade-direction), var(--section-tab-fill) 55%, transparent);
+  background: transparent;
 }
-.tab-arrow--left { left: 0; --fade-direction: to right; }
-.tab-arrow--right { right: 0; --fade-direction: to left; }
-.tab-arrow:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+.tab-arrow--left { left: 0; }
+.tab-arrow--right { right: 0; }
+.tab-arrow:focus-visible { outline-offset: -2px; }
 </style>
