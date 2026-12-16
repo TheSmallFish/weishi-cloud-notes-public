@@ -1,8 +1,17 @@
+import { fileURLToPath } from 'node:url'
 import vue from '@vitejs/plugin-vue'
 import { defineConfig, loadEnv } from 'vite'
 
 export default defineConfig(({ command, mode }) => {
   const plugins = [vue()]
+  if (command === 'build' && mode === 'distribution') {
+    // Public packages only use photos with explicit redistribution terms.
+    const building = fileURLToPath(new URL('./src/assets/campus-architecture.webp', import.meta.url))
+    return { plugins, resolve: { alias: [
+      { find: '../assets/campus-main.webp', replacement: building },
+      { find: '../assets/campus-yan-lake.webp', replacement: building },
+    ] } }
+  }
   if (command !== 'serve') {
     return { plugins }
   }

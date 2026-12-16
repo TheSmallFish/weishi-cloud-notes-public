@@ -1,0 +1,66 @@
+name: weishi
+services:
+  database:
+    image: mysql:8.4
+    restart: unless-stopped
+    environment:
+      MYSQL_DATABASE: weishi_cloud
+      MYSQL_USER: weishi_cloud
+      MYSQL_PASSWORD: ${DB_PASSWORD:?run configure_site.py}
+      MYSQL_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?run configure_site.py}
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=\"$$MYSQL_PASSWORD\" mysql -h 127.0.0.1 -u weishi_cloud weishi_cloud -e 'SELECT 1'"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+      start_period: 25s
+    networks: [data]
+  api:
+    build: .
+    restart: unless-stopped
+    environment:
+      WEISHI_DB_HOST: database
+      WEISHI_DB_NAME: weishi_cloud
+      WEISHI_DB_USER: weishi_cloud
+      WEISHI_DB_PASSWORD: ${DB_PASSWORD:?run configure_site.py}
+      WEISHI_WEB_ORIGIN: https://${SITE_HOST:?run configure_site.py}
+      WEISHI_WORKSPACE_ORIGINS: https://${SITE_HOST:?run configure_site.py}
+      WEISHI_COOKIE_SECURE: "true"
+      WEISHI_PASSWORD_MIN_LENGTH: "10"
+      WEISHI_COURSE_PAGE_SIZE: "6"
+    command: ["sh", "-ec", "python -m alembic upgrade head && exec python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --proxy-headers --forwarded-allow-ips='*' --no-access-log"]
+    depends_on:
+      database:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=3).close()"]
+      interval: 10s
+      timeout: 5s
+      retries: 15
+    networks: [gateway, data]
+  web:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    environment:
+      SITE_HOST: ${SITE_HOST:?run configure_site.py}
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      api:
+        condition: service_healthy
+    networks: [gateway]
+networks:
+  gateway: {}
+  data:
+    internal: true
+volumes:
+  mysql_data: {}
+  caddy_data: {}
+  caddy_config: {}
