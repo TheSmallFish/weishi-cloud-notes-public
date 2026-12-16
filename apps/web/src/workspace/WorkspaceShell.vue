@@ -34,7 +34,6 @@ function entryView() {
 
 const firstView = entryView()
 const view = shallowRef(firstView)
-const courseOptions = shallowRef([])
 const historyOwner = performance.timeOrigin + performance.now()
 let depth = 0
 let courseScrollTop = 0
@@ -83,13 +82,11 @@ function navigate(tab) {
   else if (tab === 'notices') openNotices()
   else open({ tab })
 }
-function enterCourse({ id, courses }) {
+function enterCourse({ id }) {
   courseScrollTop = window.scrollY
-  courseOptions.value = courses
   open({ tab: 'lab', from: 'courses', selection: { mode: 'course', course: id } })
 }
 function openWork(item) {
-  courseOptions.value = item.courses
   open({
     tab: 'lab', from: 'dashboard',
     selection: {
@@ -142,7 +139,7 @@ onUnmounted(() => window.removeEventListener('popstate', restore))
         <PeopleWorkspace v-else-if="view.tab === 'people'" :key="view.filter" :initial-role="view.filter"
           :own-login="account.login_name" @session-expired="emit('expired')" />
         <LabHub v-else-if="view.tab === 'lab' || view.tab === 'notices'" :key="labKey" :login="account.login_name"
-          :selection="view.selection" :courses="courseOptions"
+          :selection="view.selection"
           :back-label="view.from === 'dashboard' ? '返回工作台' : '返回课程列表'"
           @back="backFromDetails" @expired="emit('expired')" />
         <AdminLab v-else-if="view.tab === 'admin-lab'" :key="view.batch" :initial-batch="view.batch" @expired="emit('expired')" />

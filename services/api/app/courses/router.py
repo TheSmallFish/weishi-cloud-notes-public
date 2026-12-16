@@ -8,7 +8,7 @@ from ..accounts.router import Database, read_session, require_token, session_err
 from ..accounts.service import AccountError, authenticated_account
 from . import service
 from .models import COURSE_NAME_LIMIT
-from .schemas import CodeInput, CourseView, CourseWorkspace, JoinPreview, NewCourse
+from .schemas import CodeInput, CoursePage, CourseView, CourseWorkspace, JoinPreview, NewCourse
 
 
 router = APIRouter(prefix="/api/courses", tags=["课程与选课"])
@@ -40,6 +40,19 @@ def get_workspace(
     if role == Role.TEACHER:
         return service.teacher_workspace(database, actor)
     return service.student_workspace(database, actor, q.strip())
+
+
+@router.get("/page", response_model=CoursePage, response_model_exclude_none=True)
+def course_page(
+    request: Request, database: Database, role: Literal["student", "teacher"],
+    section: Literal["active", "history", "enrol"],
+    page: Annotated[int, Query(ge=1)] = 1,
+    q: Annotated[str, Query(max_length=COURSE_NAME_LIMIT)] = "",
+):
+    actor = require_role(database, request, Role(role))
+    if role == Role.TEACHER and section == "enrol":
+        raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"code": "COURSE_FORBIDDEN"})
+    return service.course_page(database, actor, Role(role), section, page, q.strip())
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=CourseView, response_model_exclude_none=True)

@@ -158,7 +158,23 @@ class Check:
             "join_mode": "code", "request_key": str(uuid4()),
         }, code=201)
         course_id = main_course["id"]
+        page_url = "/api/courses/page?"
+        def course_page(token, role, section, query):
+            return call(page_url + urlencode(dict(role=role, section=section, q=query)), token)["items"]
+
+        assert course_page(teacher, "teacher", "active", main_course["name"])[0]["id"] == course_id
+        assert course_page(teacher, "teacher", "active", "%") == []
+        assert not course_page(teacher, "teacher", "history", self.term)
+        call(page_url + "role=teacher&section=enrol", teacher, code=403)
+        call(page_url + "role=teacher&section=active", student, code=403)
+        call(page_url + "role=student&section=active&page=0", student, code=422)
+        dashboard = call(LAB + "/dashboard/teacher?preview_size=1", teacher)
+        assert dashboard["course_count"] == 2 and len(dashboard["courses"]) == 1
+        available = course_page(student, "student", "enrol", self.term)
+        assert [row["id"] for row in available] == [course_id] and "join_code" not in available[0]
         call(f"/api/courses/{course_id}/join", student, "POST")
+        assert not course_page(student, "student", "enrol", self.term)
+        assert course_page(student, "student", "active", self.term)[0]["id"] == course_id
         call("/api/courses/join-code", student2, "POST", {"code": code_course["join_code"]})
         roster_workbook = spreadsheet([["课程编号", "学生账号", "是否在课"],
                                       [course_code, self.prefix + "STUDENT2", "是"]])

@@ -4,13 +4,14 @@ from fastapi import HTTPException, status
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
 
-from ..accounts.models import Account
+from ..accounts.models import Account, Role
+from ..settings import COURSE_PAGE_SIZE
 from ..accounts.service import utc_now
 from ..labs.events import set_membership
 from .models import JOIN_CODE_LIMIT, Course, CourseMember, JoinMode
 from .retention import course_has_activity, course_has_activity_expr
 from .schedule import join_schedule
-from .schemas import CodeInput, CourseView, CourseWorkspace, JoinPreview, NewCourse
+from .schemas import CodeInput, CoursePage, CourseView, CourseWorkspace, JoinPreview, NewCourse
 
 
 def generate_join_code() -> str:
@@ -31,19 +32,28 @@ def member_count(database: Session, course_id: int) -> int:
     return database.scalar(select(func.count()).select_from(CourseMember).where(CourseMember.course_id == course_id, CourseMember.left_at.is_(None)))
 
 
+def teacher_rows(teacher: Account):
+    members = (select(func.count()).select_from(CourseMember)
+               .where(CourseMember.course_id == Course.id, CourseMember.left_at.is_(None))
+               .correlate(Course).scalar_subquery())
+    return select(Course, members, course_has_activity_expr(Course.id)).where(Course.teacher_id == teacher.id)
+
+
+def teaching_views(rows, teacher):
+    return [course_view(course, teacher.display_name, member_count=count,
+                        can_delete=course.archived_at is None and not has_activity)
+            for course, count, has_activity in rows]
+
+
 def teacher_workspace(database: Session, teacher: Account) -> CourseWorkspace:
-    counts = (select(CourseMember.course_id, func.count().label("members"))
-              .where(CourseMember.left_at.is_(None)).group_by(CourseMember.course_id).subquery())
-    results = database.execute(
-        select(Course, func.coalesce(counts.c.members, 0), course_has_activity_expr(Course.id))
-        .outerjoin(counts, counts.c.course_id == Course.id)
-        .where(Course.teacher_id == teacher.id).order_by(Course.id.desc())
-    )
-    return CourseWorkspace(mine=[
-        course_view(course, teacher.display_name, member_count=count,
-                    can_delete=course.archived_at is None and not has_activity)
-        for course, count, has_activity in results
-    ], available=[])
+    rows = database.execute(teacher_rows(teacher).order_by(Course.id.desc()))
+    return CourseWorkspace(mine=teaching_views(rows, teacher), available=[])
+
+
+def student_rows(student: Account):
+    return (select(Course, Account.display_name, CourseMember.account_id, CourseMember.left_at)
+            .join(Account, Account.id == Course.teacher_id)
+            .outerjoin(CourseMember, and_(CourseMember.course_id == Course.id, CourseMember.account_id == student.id)))
 
 
 def student_workspace(
@@ -52,13 +62,7 @@ def student_workspace(
     visible = CourseMember.account_id.is_not(None)
     if include_available:
         visible = or_(visible, and_(Course.join_mode == JoinMode.OPEN, Course.archived_at.is_(None)))
-    results = database.execute(
-        select(Course, Account.display_name, CourseMember.account_id, CourseMember.left_at)
-        .join(Account, Account.id == Course.teacher_id)
-        .outerjoin(CourseMember, and_(CourseMember.course_id == Course.id, CourseMember.account_id == student.id))
-        .where(visible)
-        .order_by(Course.id.desc())
-    )
+    results = database.execute(student_rows(student).where(visible).order_by(Course.id.desc()))
     mine = []
     available = []
     query = q.casefold()
@@ -68,6 +72,39 @@ def student_workspace(
         elif not query or query in course.name.casefold() or query in course.term.casefold() or query in teacher.casefold():
             available.append(course_view(course, teacher))
     return CourseWorkspace(mine=mine, available=available)
+
+
+def course_page(database: Session, actor: Account, role: Role, section: str, page: int, q: str) -> CoursePage:
+    teaching = role == Role.TEACHER
+    if teaching:
+        query = teacher_rows(actor).where(Course.archived_at.is_not(None) if section == "history"
+                                          else Course.archived_at.is_(None))
+    else:
+        query = student_rows(actor)
+        if section == "enrol":
+            query = query.where(CourseMember.account_id.is_(None), Course.join_mode == JoinMode.OPEN,
+                                Course.archived_at.is_(None))
+        else:
+            historical = or_(CourseMember.left_at.is_not(None), Course.archived_at.is_not(None))
+            query = query.where(CourseMember.account_id.is_not(None), historical if section == "history" else ~historical)
+
+    if q and not (teaching and q.casefold() in actor.display_name.casefold()):
+        fields = [Course.name, Course.term]
+        if not teaching:
+            fields.append(Account.display_name)
+        query = query.where(or_(*(field.icontains(q, autoescape=True) for field in fields)))
+
+    # Count only matching IDs. Member counts and deletion checks belong to the requested page.
+    ids = query.with_only_columns(Course.id, maintain_column_froms=True)
+    total = database.scalar(select(func.count()).select_from(ids.subquery()))
+    pages = max(1, (total + COURSE_PAGE_SIZE - 1) // COURSE_PAGE_SIZE)
+    page = min(page, pages)
+    rows = database.execute(query.order_by(Course.id.desc()).offset((page - 1) * COURSE_PAGE_SIZE).limit(COURSE_PAGE_SIZE))
+    items = teaching_views(rows, actor) if teaching else [
+        course_view(course, teacher, joined=member is not None, historical=left_at is not None)
+        for course, teacher, member, left_at in rows
+    ]
+    return CoursePage(items=items, page=page, pages=pages, total=total)
 
 
 def create_course(database: Session, teacher: Account, body: NewCourse) -> CourseView:

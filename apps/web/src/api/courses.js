@@ -7,10 +7,14 @@ function joinPath(path, conflictKey) {
 }
 
 export const courses = {
-  list(role, q) { return request(PATH + '?' + new URLSearchParams({ role, q })) },
+  page(role, section, q, page) {
+    return request(PATH + '/page?' + new URLSearchParams({ role, section, q, page }))
+  },
   create(body) { return request(PATH, 'POST', body) },
   preview(id) { return request(PATH + '/' + id + '/join/preview', 'POST') },
   previewCode(code) { return request(PATH + '/join-code/preview', 'POST', { code }) },
   join(id, conflictKey) { return request(joinPath('/' + id + '/join', conflictKey), 'POST') },
   joinCode(code, conflictKey) { return request(joinPath('/join-code', conflictKey), 'POST', { code }) },
 }
+
+export const COURSE_SEARCH_LIMIT = 120

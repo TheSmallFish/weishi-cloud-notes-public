@@ -11,7 +11,7 @@ import { at, lab } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
 
 const props = defineProps({
-  selection: Object, login: String, courses: Array, backLabel: String,
+  selection: Object, login: String, backLabel: String,
 })
 const emit = defineEmits(['back', 'expired'])
 const { run, busy, error } = useLabAction(() => emit('expired'))
@@ -168,7 +168,7 @@ onMounted(() => {
       @version="showVersion" @expired="emit('expired')" />
     <TaskDesk v-else-if="taskId && course" ref="taskDesk" :key="taskId" :id="taskId" :course="course" :login="login" :initial-tab="taskTab" :meeting="activeMeeting"
       :initial-review-filter="reviewFilter" @version="showVersion" @removed="goBack" @expired="emit('expired')" />
-    <CourseDesk v-else-if="courseId" :key="courseId" :id="courseId" :courses="courses" :initial-tab="courseTab" @task="showTask" @removed="emit('back')" @expired="emit('expired')" />
+    <CourseDesk v-else-if="courseId" :key="courseId" :id="courseId" :initial-tab="courseTab" @task="showTask" @removed="emit('back')" @expired="emit('expired')" />
   </section>
 </template>
 

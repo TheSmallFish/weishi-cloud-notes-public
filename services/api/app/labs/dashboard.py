@@ -2,7 +2,8 @@ from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import load_only
 
 from ..accounts.models import Account, AccountRole, Role
-from ..courses.service import student_workspace, teacher_workspace
+from ..courses.models import Course, CourseMember
+from ..courses.service import student_rows, student_workspace, teacher_rows, teacher_workspace, teaching_views
 from .access import effective_deadline, require_role, timestamp, utc_now
 from .imports import pending_confirmation
 from .models import Checkin, ClassMeeting, Notice, Participation, Quiz, QuizAttempt, Report, StudentRequest, Task
@@ -101,14 +102,33 @@ def admin_overview(db, actor):
     }
 
 
-def home(db, actor, role):
+def dashboard_courses(db, actor, teacher, preview_size):
+    if preview_size is None:
+        workspace = (teacher_workspace(db, actor) if teacher
+                     else student_workspace(db, actor, "", include_available=False))
+        active = {row.id: row for row in workspace.mine if not (row.archived or row.historical)}
+        return active, list(active.values())
+
+    # Tasks and meetings cover all current courses, even those beyond the preview.
+    query = (teacher_rows(actor) if teacher else
+             student_rows(actor).where(CourseMember.account_id.is_not(None), CourseMember.left_at.is_(None)))
+    active = query.where(Course.archived_at.is_(None)).order_by(Course.id.desc())
+    names = active.with_only_columns(Course.id, Course.name, maintain_column_froms=True)
+    courses = {row.id: row for row in db.execute(names)}
+    rows = db.execute(active.limit(preview_size))
+    if teacher:
+        preview = [{"id": row.id, "name": row.name, "term": row.term, "member_count": row.member_count}
+                   for row in teaching_views(rows, actor)]
+    else:
+        preview = [{"id": row.id, "name": row.name, "term": row.term, "teacher_name": name}
+                   for row, name, _, _ in rows]
+    return courses, preview
+
+
+def home(db, actor, role, preview_size=None):
     require_role(actor, role)
     teacher = role == Role.TEACHER
-    workspace = (
-        teacher_workspace(db, actor) if teacher
-        else student_workspace(db, actor, "", include_available=False)
-    )
-    courses = {course.id: course for course in workspace.mine if not (course.archived or course.historical)}
+    courses, preview = dashboard_courses(db, actor, teacher, preview_size)
     query = select(Task).where(Task.course_id.in_(courses)).order_by(Task.id.desc())
     now = utc_now()
     if teacher:
@@ -127,7 +147,7 @@ def home(db, actor, role):
         Notice.recipient_id == actor.id, Notice.read_at.is_(None),
     ))
     return {
-        "courses": list(courses.values()), "meetings": meetings,
+        "courses": preview, "course_count": len(courses), "meetings": meetings,
         "actions": sorted(actions, key=lambda row: (TEACHER_PRIORITY[row["kind"]], row["title"])) if teacher else
             sorted(actions, key=lambda row: (bool(row.get("overdue")), row["at"], row["title"])),
         "unread": unread,

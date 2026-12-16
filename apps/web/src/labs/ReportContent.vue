@@ -1,4 +1,5 @@
 <script setup>
+import ExportFile from '../workspace/ExportFile.vue'
 import ReadingTable from './ReadingTable.vue'
 import ReadingChart from './ReadingChart.vue'
 import { labPath } from './labApi.js'
@@ -10,8 +11,8 @@ defineProps({ snapshot: Object, versionId: Number, charts: { type: Boolean, defa
     <header><h3>{{ snapshot.task_title }}</h3><p class="lab-meta">{{ snapshot.student }} · {{ snapshot.personnel_id }}</p></header>
     <div v-if="snapshot.mode === 'pdf'" class="lab-card lab-head">
       <div><strong>报告正文 PDF</strong><p v-if="snapshot.pdf" class="lab-meta lab-wrap">{{ snapshot.pdf.name }}</p></div>
-      <a v-if="snapshot.pdf" class="lab-link"
-        :href="labPath + (versionId ? '/versions/' + versionId + '/report.pdf' : '/materials/' + snapshot.pdf.id)">保存原稿 PDF</a>
+      <ExportFile v-if="snapshot.pdf" :filename="snapshot.pdf.name" label="保存原稿 PDF"
+        :href="labPath + (versionId ? '/versions/' + versionId + '/report.pdf' : '/materials/' + snapshot.pdf.id)" />
     </div>
     <div v-else-if="snapshot.definition.sections.length" class="scroll-region scroll-list" role="region" tabindex="0" aria-label="报告正文">
       <div v-for="item in snapshot.definition.sections" :key="item.key">

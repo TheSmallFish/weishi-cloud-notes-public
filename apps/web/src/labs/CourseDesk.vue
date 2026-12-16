@@ -7,12 +7,13 @@ import ConfirmAction from '../workspace/ConfirmAction.vue'
 import { computed, onMounted, ref } from 'vue'
 import { BookOpen, ClipboardList, Clock3, MapPin, Megaphone, Settings, Users } from 'lucide-vue-next'
 import SectionTabs from '../workspace/SectionTabs.vue'
-import { courses as workspaceCourses } from '../api/courses.js'
+import CoursePage from '../courses/CoursePage.vue'
+import { COURSE_SEARCH_LIMIT } from '../api/courses.js'
 import DefinitionForm from './DefinitionForm.vue'
 import { at, attendanceStates, dateField, iso, joinLabels, lab, labPath, requestLabels, stateLabels } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
 
-const props = defineProps({ id: Number, courses: { type: Array, default: () => [] }, initialTab: String })
+const props = defineProps({ id: Number, initialTab: String })
 const emit = defineEmits(['task', 'expired', 'removed'])
 const { busy, error, status, run, clearStatus } = useLabAction(() => emit('expired'))
 const tab = ref(props.initialTab || 'tasks')
@@ -58,8 +59,7 @@ function openSection(id) {
 const filteredTasks = computed(() => course.value?.tasks.filter((task) =>
   (!taskState.value || [task.status, task.report_state].includes(taskState.value)) &&
   task.title.toLowerCase().includes(taskQuery.value.trim().toLowerCase())) ?? [])
-const assignedCourses = ref([])
-const allOptions = computed(() => props.courses.length ? props.courses : assignedCourses.value)
+const batchQuery = ref('')
 const unfinished = computed(() => (course.value?.tasks ?? []).reduce((sum, task) => ({
   drafts: sum.drafts + (task.status === 'draft' ? 1 : 0),
   owed: sum.owed + (task.owed ?? 0), pending: sum.pending + (task.pending ?? 0),
@@ -132,7 +132,6 @@ onMounted(() => run(async () => {
   await reload()
   if (course.value.teacher) {
     templates.value = await lab('/templates')
-    if (!props.courses.length) assignedCourses.value = (await workspaceCourses.list('teacher', '')).mine
   }
 }))
 </script>
@@ -160,12 +159,15 @@ onMounted(() => run(async () => {
             <option v-for="item in templates" :key="item.id" :value="item.id">{{ item.title }}</option></select></label>
           <label>截止时间<input v-model="batch.due_at" type="datetime-local" required></label>
           <fieldset>
-            <legend>课程</legend>
-            <div class="scroll-region scroll-list" role="region" tabindex="0" aria-label="选择生成草稿的课程">
-              <label v-for="item in allOptions.filter(row => !row.archived)" :key="item.id" class="lab-check">
-                <input v-model="batch.course_ids" type="checkbox" :value="item.id">{{ item.name }}
+            <legend>课程 · 已选 {{ batch.course_ids.length }} 门</legend>
+            <label>查找课程<input type="search" v-model="batchQuery" :maxlength="COURSE_SEARCH_LIMIT" @keydown.enter.prevent></label>
+            <CoursePage role="teacher" section="active" :query="batchQuery" label="生成草稿的课程分页"
+              :disabled="busy" @expired="emit('expired')" v-slot="{ rows, loading }">
+              <p v-if="!rows.length" class="lab-note">没有匹配的在授课程。</p>
+              <label v-for="item in rows" :key="item.id" class="lab-check">
+                <input v-model="batch.course_ids" type="checkbox" :disabled="busy || loading" :value="item.id">{{ item.name }} · {{ item.term }}
               </label>
-            </div>
+            </CoursePage>
           </fieldset>
           <button class="primary lab-inline" :disabled="busy || !batch.course_ids.length">生成草稿</button>
         </form>
