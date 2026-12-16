@@ -119,8 +119,8 @@ def main():
     parser.add_argument("--only", choices=["web", "harmony"])
     parser.add_argument("--domain", type=validate_domain)
     parser.add_argument("--signing-config")
-    args = parser.parse_args()
     parser.add_argument("--signing-profile", type=Path, help="本机含发布签名配置的 build-profile.json5")
+    args = parser.parse_args()
     if args.signing_config or args.signing_profile:
         if args.only == "web" or not args.domain or not args.signing_config or not args.signing_profile:
             parser.error("鸿蒙签名打包需要同时指定 --domain、--signing-config、--signing-profile。")
