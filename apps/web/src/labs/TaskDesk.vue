@@ -1,8 +1,8 @@
 <script setup>
+import ExportFile from '../workspace/ExportFile.vue'
 import LabEntry from './LabEntry.vue'
 import LabState from './LabState.vue'
 import FilePicker, { fileTypes } from '../workspace/FilePicker.vue'
-import { downloadFile } from '../api/request.js'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList, { TABLE_PAGE_SIZE } from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
@@ -17,7 +17,6 @@ import QuizDesk from './QuizDesk.vue'
 import ReportDesk from './ReportDesk.vue'
 import { at, dateField, iso, lab, labPath, stateLabels, upload } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
-import { embeddedWorkspace as embedded } from '../workspace/nativeWorkspace.js'
 
 const props = defineProps({ id: Number, course: Object, login: String, initialTab: String, meeting: Number, initialReviewFilter: String })
 const emit = defineEmits(['version', 'expired', 'removed'])
@@ -92,14 +91,6 @@ function open(key) {
 async function loadProgress() {
   progress.value = null
   progress.value = await lab(prefix + '/progress?scope=' + scope.value)
-}
-async function exportProgress() {
-  exporting.value = true
-  try {
-    await run(() => downloadFile(progressDownload.value, '教学进度.csv'), '已生成教学进度表，请在浏览器下载列表查看。')
-  } finally {
-    exporting.value = false
-  }
 }
 function mutate(path, method, body, note) {
   return run(async () => {
@@ -285,10 +276,8 @@ onMounted(() => run(refresh))
           <select aria-label="统计范围" v-model="scope" :disabled="busy || exporting" @change="run(loadProgress)">
             <option value="all">全部参与者</option><option value="active">当前成员</option><option value="historical">历史成员</option>
           </select>
-          <a v-if="embedded && progress" class="lab-link" :href="progressDownload">导出同口径 CSV</a>
-          <button v-else-if="!embedded" class="secondary" type="button" :disabled="busy || exporting || !progress" @click="exportProgress">
-            {{ exporting ? '正在生成 CSV…' : '导出同口径 CSV' }}
-          </button>
+          <ExportFile :href="progressDownload" filename="教学进度.csv" label="导出同口径 CSV"
+            :disabled="busy || !progress" @pending="exporting = $event" @expired="emit('expired')" />
         </div>
         <p v-if="busy && !progress" class="lab-note" role="status">正在加载进度…</p>
         <button v-else-if="!progress" class="secondary lab-inline" type="button" @click="run(loadProgress)">重新加载进度</button>

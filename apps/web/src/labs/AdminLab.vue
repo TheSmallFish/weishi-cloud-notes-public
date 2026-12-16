@@ -1,4 +1,5 @@
 <script setup>
+import ExportFile from '../workspace/ExportFile.vue'
 import FilePicker, { fileTypes } from '../workspace/FilePicker.vue'
 import { confirmBatch } from '../api/request.js'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
@@ -13,15 +14,22 @@ import { useLabAction } from './useLabAction.js'
 
 const props = defineProps({ initialBatch: Number })
 const emit = defineEmits(['expired'])
-const { busy, error, status, run, clearStatus } = useLabAction(() => emit('expired'))
+const { busy, error, status, run, showStatus, clearStatus } = useLabAction(() => emit('expired'))
 const tab = ref('imports')
 const category = ref('people')
 const term = ref('')
 const file = ref(null)
 const limits = ref(null)
 const confirming = ref(false)
+const previewing = ref(false)
+const confirmDialog = ref(null)
+const pendingBatch = ref(null)
+const pickerKey = ref(0)
+let revision = 0
 const current = ref(null)
 const errorsOnly = ref(false)
+const canConfirm = computed(() => current.value?.status === 'preview' && !current.value.counts.error &&
+  current.value.category === category.value && current.value.term === term.value.trim())
 const previewRows = computed(() => {
   const rows = current.value?.rows ?? []
   return errorsOnly.value ? rows.filter(row => row.action === 'error') : rows
@@ -58,7 +66,12 @@ async function refresh() {
 }
 function selectBatch(id) {
   return run(async () => {
-    current.value = await lab('/imports/' + id)
+    const batch = await lab('/imports/' + id)
+    category.value = batch.category
+    term.value = batch.term
+    file.value = null
+    pickerKey.value++
+    current.value = batch
     await nextTick()
     previewPanel.value?.scrollIntoView({ block: 'nearest' })
     previewPanel.value?.focus({ preventScroll: true })
@@ -66,30 +79,58 @@ function selectBatch(id) {
 }
 const fieldName = (field) => current.value?.field_labels?.[field.split('.')[0]] ?? field
 const batchStatus = (batch) => batch.status === 'confirmed' ? '已写入' : batch.counts.error ? '有错误' : '待确认'
-watch(category, () => { file.value = null; current.value = null })
-function chooseFile(selected) {
-  file.value = selected
+// Invalidate immediately, even when the user changes a field and then restores its old value.
+watch([category, term, file], () => {
+  revision++
   current.value = null
-}
+  pendingBatch.value = null
+  confirmDialog.value?.close()
+  clearStatus()
+}, { flush: 'sync' })
+watch(category, () => { file.value = null; pickerKey.value++ }, { flush: 'sync' })
 
 function preview() {
+  if (busy.value || !file.value || !term.value.trim()) return
+  const requestRevision = ++revision
+  const options = { category: category.value, term: term.value.trim() }
   current.value = null
   return run(async () => {
-    current.value = await upload('/imports', file.value, { category: category.value, term: term.value.trim() })
-    await loadHistory()
-  }, '预检完成。')
+    previewing.value = true
+    try {
+      const result = await upload('/imports', file.value, options)
+      if (requestRevision === revision) {
+        current.value = result
+        showStatus('预检完成。')
+      }
+      await loadHistory()
+    } finally {
+      previewing.value = false
+    }
+  })
+}
+
+function requestConfirmation() {
+  if (busy.value || !canConfirm.value) return
+  pendingBatch.value = current.value
+  confirmDialog.value.showModal()
 }
 
 function confirm() {
+  const batch = pendingBatch.value
+  if (busy.value || !canConfirm.value || !batch || batch !== current.value) return
+  confirmDialog.value.close()
+  const requestRevision = revision
   return run(async () => {
     confirming.value = true
     try {
-      current.value = await confirmBatch(labPath + '/imports/' + current.value.id + '/confirm')
+      const result = await confirmBatch(labPath + '/imports/' + batch.id + '/confirm')
+      if (requestRevision === revision) current.value = result
+      showStatus('已写入批次 ' + batch.id + '。')
       await loadHistory()
     } finally {
       confirming.value = false
     }
-  }, '已写入本批数据。')
+  })
 }
 
 function discardPreview(id) {
@@ -134,16 +175,17 @@ onMounted(async () => {
       <form class="lab-form work-panel import-form" @submit.prevent="preview">
         <h2><Upload :size="18" aria-hidden="true" />上传导入文件</h2>
         <div class="form-line">
-          <label>类别<select v-model="category"><option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ label }}</option></select></label>
-          <label>目标学期<input v-model="term" required></label>
+          <label>类别<select v-model="category" :disabled="busy"><option v-for="(label, key) in categoryLabels" :key="key" :value="key">{{ label }}</option></select></label>
+          <label>目标学期<input v-model="term" :disabled="busy" required></label>
         </div>
         <p class="lab-note">{{ help[category] }}</p>
         <p v-if="limits" class="lab-note">每批最多 {{ limits.import_rows }} 行，单个文件不超过 {{ fileSize(limits.import_bytes) }}。</p>
-        <FilePicker :key="category" label="CSV 或 XLSX 文件" :accept="fileTypes.spreadsheet" required
-          :disabled="busy" :file="file" @select="chooseFile" />
+        <FilePicker :key="pickerKey" label="CSV 或 XLSX 文件" :accept="fileTypes.spreadsheet" required
+          :disabled="busy" :file="file" @select="file = $event" />
         <div class="controls">
           <a class="lab-link import-download" :href="labPath + '/imports/template?category=' + category"><Download :size="16" aria-hidden="true" />下载中文模板</a>
-          <button class="primary lab-inline" :disabled="busy || !file">预检</button>
+          <button class="primary lab-inline" :disabled="busy || !file || !term.trim()">{{ previewing ? '正在预检…' : '预检' }}</button>
+          <span v-if="previewing" role="status" class="lab-note">正在校验文件与现有数据，请稍候。</span>
         </div>
       </form>
       <section class="work-panel import-history" aria-labelledby="import-history-title">
@@ -164,6 +206,7 @@ onMounted(async () => {
       <section v-if="current" ref="previewPanel" tabindex="-1" class="lab-inset">
         <div class="lab-head"><h2>批次 {{ current.id }} · {{ categoryLabels[current.category] }}</h2>
           <span class="lab-state">{{ batchStatus(current) }}</span></div>
+        <p class="lab-meta lab-wrap">目标学期 {{ current.term }} · 共 {{ current.rows.length }} 行</p>
         <div class="lab-chips"><span v-for="(count, key) in current.counts" :key="key">{{ actionLabels[key] }} {{ count }}</span></div>
         <label v-if="current.counts.error" class="lab-check">
           <input v-model="errorsOnly" type="checkbox"> 只看错误
@@ -189,12 +232,26 @@ onMounted(async () => {
           </div>
         </PagedList>
         <div class="controls">
-          <button v-if="current.status === 'preview' && !current.counts.error" class="primary lab-inline" :disabled="busy" @click="confirm">{{ confirming ? '正在写入整批数据…' : '确认整批写入' }}</button>
-          <a v-if="current.counts.error" class="lab-link" :href="labPath + '/imports/' + current.id + '/errors.csv'">下载错误清单</a>
+          <button v-if="canConfirm" class="primary lab-inline" :disabled="busy" aria-live="polite" @click="requestConfirmation">{{ confirming ? '正在写入整批数据…' : '确认整批写入' }}</button>
+          <ExportFile v-if="current.counts.error" :key="current.id" :href="labPath + '/imports/' + current.id + '/errors.csv'"
+            :filename="'导入错误-' + current.id + '.csv'" label="下载错误清单" @expired="emit('expired')" />
           <ConfirmAction v-if="current.status === 'preview'" :key="current.id" label="删除预检"
             message="删除此预检批次及其校验结果？" :busy="busy" @confirm="discardPreview(current.id)" />
         </div>
       </section>
+      <dialog ref="confirmDialog" class="workspace-dialog" aria-labelledby="write-batch" @close="pendingBatch = null">
+        <div class="workspace-dialog__body">
+          <h2 id="write-batch">确认写入导入数据</h2>
+          <template v-if="pendingBatch">
+            <p class="lab-wrap">批次 {{ pendingBatch.id }} · {{ categoryLabels[pendingBatch.category] }} · {{ pendingBatch.term }}</p>
+            <p>共 {{ pendingBatch.rows.length }} 行，新增 {{ pendingBatch.counts.new }} 条，变更 {{ pendingBatch.counts.change }} 条。</p>
+          </template>
+          <div class="controls workspace-dialog__actions">
+            <button class="secondary" type="button" autofocus @click="confirmDialog.close()">取消</button>
+            <button class="primary lab-inline" type="button" :disabled="busy || !canConfirm" @click="confirm">确认写入</button>
+          </div>
+        </div>
+      </dialog>
     </template>
     <template v-else>
       <div class="lab-head">

@@ -1,4 +1,5 @@
 <script setup>
+import ExportFile from '../workspace/ExportFile.vue'
 import FilePicker, { fileTypes } from '../workspace/FilePicker.vue'
 import ReadingTable from './ReadingTable.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
@@ -129,7 +130,8 @@ onBeforeUnmount(() => {
       placeholder="记录测量条件、异常情况或补充说明"></textarea></label>
     <div class="controls">
       <button v-if="writable" class="primary lab-inline" :disabled="busy || !!conflict || overReadingLimit" @click="flush(true)">保存记录</button>
-      <a class="lab-link" :href="labPath + '/tasks/' + task.id + '/readings.csv'">导出已保存读数 CSV</a>
+      <ExportFile :href="labPath + '/tasks/' + task.id + '/readings.csv'" label="导出已保存读数 CSV"
+        :filename="'实验读数-' + task.id + '.csv'" @expired="emit('expired')" />
     </div>
     <ReadingChart :fields="task.definition.fields" :rows="record.rows" :export-path="labPath + '/tasks/' + task.id + '/chart.svg'" />
     <section class="lab-inset lab-space">

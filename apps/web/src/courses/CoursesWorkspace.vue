@@ -1,13 +1,13 @@
 <script setup>
-import PagedList from '../workspace/PagedList.vue'
+import CoursePage from './CoursePage.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import { useNotice } from '../workspace/useNotice.js'
-import { computed, nextTick, ref, watch } from 'vue'
+import { computed, nextTick, ref } from 'vue'
 import { Archive, ArrowRight, BookOpen, CirclePlus, Search } from 'lucide-vue-next'
 import SectionTabs from '../workspace/SectionTabs.vue'
 import { at, lab, operationKey } from '../labs/labApi.js'
-import { courses } from '../api/courses.js'
+import { courses, COURSE_SEARCH_LIMIT } from '../api/courses.js'
 
 const props = defineProps({ role: { type: String, required: true }, active: Boolean })
 const emit = defineEmits(['session-expired', 'open'])
@@ -23,17 +23,14 @@ const messages = {
   NETWORK_UNAVAILABLE: '暂时无法连接，请重试。',
 }
 
-const work = ref(null)
+const revision = ref(0)
+const createdCourseId = ref(null)
 const section = ref('active')
 const courseQuery = ref('')
 const sectionItems = computed(() => [
   { id: 'active', label: '当前课程', icon: BookOpen }, { id: 'history', label: '历史课程', icon: Archive },
   ...(props.role === 'student' ? [{ id: 'enrol', label: '加入课程', icon: CirclePlus }] : []),
 ])
-const query = computed(() => courseQuery.value.trim().toLocaleLowerCase())
-const visible = computed(() => work.value?.mine.filter((item) =>
-  Boolean(item.archived || item.historical) === (section.value === 'history') &&
-  [item.name, item.term, item.teacher_name].some((text) => text.toLocaleLowerCase().includes(query.value))) ?? [])
 const search = ref('')
 const activeSearch = ref('')
 const code = ref('')
@@ -65,17 +62,15 @@ async function run(action) {
   }
 }
 
-async function refresh(q = activeSearch.value) {
-  work.value = await courses.list(props.role, q)
-  activeSearch.value = q
-}
-
 function save() {
   return run(async () => {
     const result = await courses.create(editor.value)
     editor.value = null
+    createdCourseId.value = result.id
     showNotice('已创建「' + result.name + '」。')
-    await refresh()
+    courseQuery.value = ''
+    section.value = 'active'
+    revision.value++
   })
 }
 
@@ -106,7 +101,7 @@ function confirmJoin() {
     showNotice('已加入「' + result.name + '」。')
     courseQuery.value = ''
     section.value = 'active'
-    await refresh()
+    revision.value++
   })
 }
 
@@ -114,18 +109,13 @@ function removeCourse(course) {
   return run(async () => {
     try {
       await lab('/courses/' + course.id, 'DELETE')
-    } catch (failure) {
-      if (['COURSE_HAS_HISTORY', 'COURSE_NOT_FOUND', 'COURSE_ARCHIVED'].includes(failure.code)) {
-        await refresh().catch(() => {})
-      }
-      throw failure
+    } finally {
+      revision.value++
     }
-    work.value.mine = work.value.mine.filter(item => item.id !== course.id)
     showNotice('已删除「' + course.name + '」。')
   })
 }
 
-watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate: true })
 </script>
 
 <template>
@@ -152,18 +142,18 @@ watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate:
 
     <FeedbackMessage :message="notice" @dismiss="clearNotice" />
     <FeedbackMessage :message="error" kind="error" @dismiss="error = ''" />
-    <button v-if="error && !work && !editor" class="secondary reload" type="button" :disabled="busy" @click="run(refresh)">重新加载</button>
     <p v-if="busy" class="course-note" role="status">正在处理…</p>
-    <SectionTabs v-if="work" :items="sectionItems" :active="section" label="课程分区" @select="section = $event" />
-    <label v-if="work && section !== 'enrol' && work.mine.length" class="course-search">
+    <SectionTabs :items="sectionItems" :active="section" label="课程分区" @select="section = $event" />
+    <label v-if="section !== 'enrol'" class="course-search">
       <Search :size="17" aria-hidden="true" /><span class="sr-only">搜索我的课程</span>
-      <input v-model="courseQuery" type="search" placeholder="搜索课程、学期或教师">
+      <input v-model="courseQuery" type="search" :maxlength="COURSE_SEARCH_LIMIT" placeholder="搜索课程、学期或教师">
     </label>
-    <p v-if="work && !visible.length && section !== 'enrol'" class="course-note">
-      {{ query ? '没有匹配的课程。' : section === 'history' ? '暂无历史课程。' :
-        role === 'teacher' ? '创建课程后，可安排实验和维护名册。' : '请前往「加入课程」选择课程或输入课程码。' }}
-    </p>
-    <PagedList :items="visible" label="我的课程分页" v-if="section !== 'enrol' && visible.length" :reset-key="section + ':' + courseQuery" v-slot="{ rows }">
+    <CoursePage v-if="section !== 'enrol'" :key="createdCourseId" :role="role" :section="section" :query="courseQuery" :active="active"
+      :revision="revision" :disabled="busy" label="我的课程分页" @expired="emit('session-expired')" v-slot="{ rows, loading }">
+      <p v-if="!rows.length" class="course-note">
+        {{ courseQuery.trim() ? '没有匹配的课程。' : section === 'history' ? '暂无历史课程。' :
+          role === 'teacher' ? '创建课程后，可安排实验和维护名册。' : '请前往「加入课程」选择课程或输入课程码。' }}
+      </p>
       <div class="course-grid">
         <article v-for="course in rows" :key="course.id">
           <div class="course-meta course-heading">
@@ -174,15 +164,15 @@ watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate:
           <p v-if="role === 'teacher'" class="course-meta">{{ modeLabels[course.join_mode] }} · {{ course.member_count }} 位学生</p>
           <p v-if="course.join_code" class="course-code">课程码 <code>{{ course.join_code }}</code></p>
           <div class="controls course-card__actions">
-            <button class="secondary" type="button" @click="emit('open', { id: course.id, courses: work.mine })">
+            <button class="secondary" type="button" :disabled="busy || loading" @click="emit('open', { id: course.id })">
               打开实验工作区 <ArrowRight :size="16" aria-hidden="true" />
             </button>
             <ConfirmAction v-if="role === 'teacher' && course.can_delete" label="删除课程"
-              :message="'删除「' + course.name + '」及其课程码？'" :busy="busy" @confirm="removeCourse(course)" />
+              :message="'删除「' + course.name + '」及其课程码？'" :busy="busy || loading" @confirm="removeCourse(course)" />
           </div>
         </article>
       </div>
-    </PagedList>
+    </CoursePage>
 
     <div v-if="role === 'student' && section === 'enrol'" class="enrol-section">
       <form class="quick-form" @submit.prevent="previewJoin()">
@@ -190,12 +180,13 @@ watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate:
         <button class="secondary" type="submit" :disabled="busy">加入课程</button>
       </form>
       <h2>开放选课</h2>
-      <form class="quick-form" @submit.prevent="run(() => refresh(search.trim()))">
-        <label>按课程名、学期或教师搜索<input v-model="search" :disabled="busy" type="search"></label>
+      <form class="quick-form" @submit.prevent="activeSearch = search.trim(); revision++">
+        <label>按课程名、学期或教师搜索<input v-model="search" :disabled="busy" type="search" :maxlength="COURSE_SEARCH_LIMIT"></label>
         <button class="secondary" type="submit" :disabled="busy">搜索</button>
       </form>
-      <p v-if="work && !work.available.length" class="course-note">没有符合条件的开放课程。</p>
-      <PagedList :items="work.available" label="开放选课分页" v-if="work?.available.length" :reset-key="activeSearch" v-slot="{ rows }">
+      <CoursePage :role="role" section="enrol" :query="activeSearch" :active="active" :revision="revision"
+        :disabled="busy" label="开放选课分页" @expired="emit('session-expired')" v-slot="{ rows, loading }">
+        <p v-if="!rows.length" class="course-note">没有符合条件的开放课程。</p>
         <div class="course-grid">
           <article v-for="course in rows" :key="course.id">
             <div class="course-meta course-heading">
@@ -203,10 +194,10 @@ watch(() => props.active, (active) => { if (active) run(refresh) }, { immediate:
             </div>
             <h2>{{ course.name }}</h2>
             <p v-if="course.description">{{ course.description }}</p>
-            <button class="secondary" type="button" :disabled="busy" @click="previewJoin(course.id)">选课</button>
+            <button class="secondary" type="button" :disabled="busy || loading" @click="previewJoin(course.id)">选课</button>
           </article>
         </div>
-      </PagedList>
+      </CoursePage>
     </div>
     <dialog ref="confirmation" class="workspace-dialog course-dialog" aria-labelledby="join-title"
       @close="selection = null" @cancel="busy && $event.preventDefault()">

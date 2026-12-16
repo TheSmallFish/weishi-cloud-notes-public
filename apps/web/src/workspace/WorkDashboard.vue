@@ -27,7 +27,7 @@ const teacher = computed(() => props.role === 'teacher')
 const stats = computed(() => summaries[props.role].map((option) => ({
   ...option,
   number: option.target === 'notices' ? data.value?.unread :
-    option.target === 'courses' ? data.value?.courses.length :
+    option.target === 'courses' ? data.value?.course_count :
     data.value?.actions.reduce((total, item) => total + (option.kinds.includes(item.kind) ? item.count ?? 1 : 0), 0),
 })))
 const actionList = computed(() => (data.value?.actions ?? []).filter((item) =>
@@ -35,7 +35,7 @@ const actionList = computed(() => (data.value?.actions ?? []).filter((item) =>
 const agenda = computed(() => (data.value?.meetings ?? []).filter((item) => schedule.value !== 'today' || isToday(item.at)))
 
 function load() {
-  return run(async () => { data.value = await lab('/dashboard/' + props.role) })
+  return run(async () => { data.value = await lab('/dashboard/' + props.role + '?preview_size=' + INITIAL_COURSES) })
 }
 function choose(option) {
   if (option.target) return emit('navigate', option.target)
@@ -46,7 +46,7 @@ function chooseSchedule(value) {
   schedule.value = value
 }
 function open(item) {
-  emit('open', { ...item, courses: data.value.courses })
+  emit('open', item)
 }
 
 function resize(event) { compact.value = !nativeDesktopWorkspace && event.matches }
@@ -92,7 +92,7 @@ onBeforeUnmount(() => compactScreen.removeEventListener('change', resize))
               <button class="quiet work-link" type="button" @click="emit('navigate', 'courses')">全部课程 <ArrowRight :size="15" aria-hidden="true" /></button>
             </div>
             <div v-if="data.courses.length" class="work-items">
-              <WorkRow v-for="course in data.courses.slice(0, INITIAL_COURSES)" :key="course.id" :title="course.name"
+              <WorkRow v-for="course in data.courses" :key="course.id" :title="course.name"
                 :subtitle="course.term + ' · ' + (teacher ? course.member_count + ' 位学生' : course.teacher_name)"
                 @select="open({ course_id: course.id })">
                 <template #leading><span class="work-icon"><BookOpen :size="18" aria-hidden="true" /></span></template>

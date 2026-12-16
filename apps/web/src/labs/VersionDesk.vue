@@ -1,4 +1,5 @@
 <script setup>
+import ExportFile from '../workspace/ExportFile.vue'
 import LabState from './LabState.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
@@ -117,8 +118,10 @@ onMounted(() => run(async () => {
         <LabState v-if="version.current" :state="version.state" />
       </p>
       <div class="controls">
-        <a v-if="version.snapshot.mode !== 'pdf'" class="lab-link" :href="labPath + prefix + '/report.pdf'">保存本版本 PDF</a>
-        <a v-if="version.snapshot.record" class="lab-link" :href="labPath + prefix + '/readings.csv'">保存本版本读数 CSV</a>
+        <ExportFile v-if="version.snapshot.mode !== 'pdf'" :href="labPath + prefix + '/report.pdf'"
+          :filename="'实验报告-' + version.id + '.pdf'" label="保存本版本 PDF" @expired="emit('expired')" />
+        <ExportFile v-if="version.snapshot.record" :href="labPath + prefix + '/readings.csv'"
+          :filename="'实验读数-' + version.id + '.csv'" label="保存本版本读数 CSV" @expired="emit('expired')" />
         <button v-if="teacher && !archived && version.current && ['graded', 'returned'].includes(version.state)"
           type="button" class="secondary" :disabled="busy" @click="openNext">下一份待批报告</button>
       </div>

@@ -1,6 +1,6 @@
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query, Request, Response
+from fastapi import HTTPException, APIRouter, Depends, Query, Request, Response
 from pydantic import BaseModel
 
 from ..accounts.models import Account, Role
@@ -38,8 +38,9 @@ def admin_dashboard(db: Database, actor: Actor):
 
 
 @router.get("/dashboard/{role}")
-def home(role: Literal["student", "teacher"], db: Database, actor: Actor):
-    return dashboard.home(db, actor, Role(role))
+def home(role: Literal["student", "teacher"], db: Database, actor: Actor,
+         preview_size: Annotated[int | None, Query(ge=1, le=20)] = None):
+    return dashboard.home(db, actor, Role(role), preview_size)
 
 
 async def uploaded_bytes(request: Request, limit: int) -> bytes:
@@ -405,6 +406,8 @@ async def import_preview(
     name: Annotated[str, Query(min_length=1, max_length=200)],
 ):
     data = await uploaded_bytes(request, IMPORT_FILE_BYTES)
+    if not term.strip():
+        raise HTTPException(422, detail={"code": "INVALID_INPUT"})
     return imports.preview(db, actor, category, term.strip(), name, data)
 
 

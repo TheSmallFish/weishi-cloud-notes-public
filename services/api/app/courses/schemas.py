@@ -51,3 +51,10 @@ class JoinPreview(BaseModel):
 class CourseWorkspace(BaseModel):
     mine: list[CourseView]
     available: list[CourseView]
+
+
+class CoursePage(BaseModel):
+    items: list[CourseView]
+    page: int
+    pages: int
+    total: int
