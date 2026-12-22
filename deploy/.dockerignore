@@ -1,0 +1,12 @@
+**
+!api/
+!api/**
+!web/
+!web/**
+**/.env*
+**/__pycache__/
+**/*.pyc
+**/*.log
+**/*.pem
+**/*.key
+**/*.sql

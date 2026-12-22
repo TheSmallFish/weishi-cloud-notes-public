@@ -10,7 +10,8 @@ import { NoticeTimer } from './NoticeTimer';
 
 const WIDTH: string = '100%';
 const WORKSPACE_PATH: string = '/workspace';
-const DESKTOP_QUERY: string = deviceInfo.deviceType === deviceInfo.DeviceTypes.TYPE_2IN1 ? '&device=desktop' : '';
+const DESKTOP_DEVICE_TYPE: string = '2in1';
+const DESKTOP_QUERY: string = deviceInfo.deviceType === DESKTOP_DEVICE_TYPE ? '&device=desktop' : '';
 const ACCOUNT_ACTION_QUERY: string = '?embedded=1&native_action=';
 const FEEDBACK_INSET: number = 12;
 const FEEDBACK_TOP: number = 64;

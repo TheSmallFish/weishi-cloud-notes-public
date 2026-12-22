@@ -1,9 +1,17 @@
 import { request, uploadFile } from '../api/request.js'
 
 export const labPath = '/api/labs'
-export const fileSize = (bytes) => new Intl.NumberFormat('zh-CN', {
-  maximumFractionDigits: 2,
-}).format(bytes / (1024 * 1024)) + ' MB'
+const bytesPerKB = 1024
+const bytesPerMB = bytesPerKB * bytesPerKB
+const sizeFormat = new Intl.NumberFormat('zh-CN')
+
+// Use an exact unit so rounding never overstates the upload limit.
+export function fileSize(bytes) {
+  if (bytes >= bytesPerMB && bytes % bytesPerMB === 0) return sizeFormat.format(bytes / bytesPerMB) + ' MB'
+  if (bytes >= bytesPerKB && bytes % bytesPerKB === 0) return sizeFormat.format(bytes / bytesPerKB) + ' KB'
+  return sizeFormat.format(bytes) + ' B'
+}
+
 export const lab = (path, method, body) => request(labPath + path, method, body)
 
 export function upload(path, file, query) {

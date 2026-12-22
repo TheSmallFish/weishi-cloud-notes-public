@@ -291,7 +291,7 @@ onMounted(() => run(refresh))
               <tbody><tr v-for="row in rows" :key="row.personnel_id">
                 <td>{{ row.student }}<small v-if="row.historical">（历史）</small></td>
                 <td><p v-for="(item, index) in row.attendance" :key="index">{{ item.label }} · {{ stateLabels[item.status] }}</p></td>
-                <td>{{ row.quiz_submitted ? '已交' : '未交' }}<template v-if="row.quiz_score !== null"> · {{ row.quiz_score }} 分</template></td>
+                <td>{{ row.quiz_status }}<template v-if="row.quiz_score !== null"> · {{ row.quiz_score }} 分</template></td>
                 <td><LabState :state="row.state" /></td><td>{{ row.score ?? '—' }}</td></tr></tbody>
             </table></div>
           </PagedList>

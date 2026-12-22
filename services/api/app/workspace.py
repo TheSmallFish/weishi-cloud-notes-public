@@ -1,7 +1,7 @@
 from pathlib import Path
 
 from fastapi import APIRouter, HTTPException, Request, status
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, RedirectResponse
 from fastapi.staticfiles import StaticFiles
 
 from .accounts.router import COOKIE_NAME, COOKIE_PATH, SECONDS_PER_MINUTE, Database, read_session, require_token, session_error
@@ -11,6 +11,11 @@ from .settings import COOKIE_SECURE, SESSION_TTL_MINUTES, WORKSPACE_DIST, WORKSP
 
 
 router = APIRouter(include_in_schema=False)
+
+
+@router.get("/")
+def homepage():
+    return RedirectResponse("/workspace", status_code=302)
 
 
 @router.get("/workspace")
