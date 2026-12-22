@@ -60,18 +60,28 @@ def task_view(task, assignment=None, report=None):
     }
 
 
-def teacher_task_counts(db, course_id, tasks, now):
-    counts = {task.id: {"pending": 0, "returned": 0, "return_overdue": 0, "owed": 0} for task in tasks}
+def report_owed(course, task_status, left_at, enabled, exempt, report_state):
+    """Count outstanding first submissions separately from returned reports."""
+    return (course.archived_at is None and task_status == "published"
+            and left_at is None and enabled and not exempt and report_state in (None, "draft"))
+
+
+def teacher_task_counts(db, course, tasks, now):
+    statuses = {task.id: task.status for task in tasks}
+    counts = {key: {"pending": 0, "returned": 0, "return_overdue": 0, "owed": 0} for key in statuses}
     if not counts:
         return counts
 
-    reports = db.execute(select(Report.task_id, Report.student_id, Report.state, Report.return_due).where(
-        Report.task_id.in_(counts), Report.state != "draft",
-    ))
-    submitted = set()
-    for task_id, student_id, state, return_due in reports:
-        submitted.add((task_id, student_id))
+    query = (select(Participation.task_id, Participation.exempt, CourseMember.left_at, Account.enabled,
+                    Report.state, Report.return_due)
+             .join(Account, Account.id == Participation.student_id)
+             .join(CourseMember, and_(CourseMember.account_id == Account.id, CourseMember.course_id == course.id))
+             .outerjoin(Report, and_(Report.task_id == Participation.task_id, Report.student_id == Account.id))
+             .where(Participation.task_id.in_(counts)))
+    for task_id, exempt, left_at, enabled, state, return_due in db.execute(query):
         stats = counts[task_id]
+        if report_owed(course, statuses[task_id], left_at, enabled, exempt, state):
+            stats["owed"] += 1
         if state in ("submitted", "reviewing"):
             stats["pending"] += 1
         if state == "returned":
@@ -79,23 +89,14 @@ def teacher_task_counts(db, course_id, tasks, now):
             if return_due is not None and now >= return_due:
                 stats["return_overdue"] += 1
 
-    published = [task.id for task in tasks if task.status == "published"]
-    active_ids = active_students(db, course_id) if published else []
-    if active_ids:
-        required = db.execute(select(Participation.task_id, Participation.student_id).where(
-            Participation.task_id.in_(published), Participation.student_id.in_(active_ids),
-            Participation.exempt.is_(False),
-        ))
-        for task_id, student_id in required:
-            if (task_id, student_id) not in submitted:
-                counts[task_id]["owed"] += 1
     return counts
 
 
-def course_tasks(db, actor, course_id, teacher, now):
+def course_tasks(db, actor, course, teacher, now):
+    course_id = course.id
     if teacher:
         tasks = db.scalars(select(Task).where(Task.course_id == course_id).order_by(Task.id.desc())).all()
-        counts = teacher_task_counts(db, course_id, tasks, now)
+        counts = teacher_task_counts(db, course, tasks, now)
         rows = [{**task_view(task), **counts[task.id]} for task in tasks]
     else:
         enrolled = db.execute(
@@ -127,7 +128,7 @@ def course_tasks(db, actor, course_id, teacher, now):
 
 def course_overview(db, actor, course_id, q=""):
     course, teacher, member = course_scope(db, actor, course_id)
-    tasks = course_tasks(db, actor, course.id, teacher, utc_now())
+    tasks = course_tasks(db, actor, course, teacher, utc_now())
     delete_blockers = course_delete_blockers(db, course) if teacher else []
     member_rows = []
     if teacher:

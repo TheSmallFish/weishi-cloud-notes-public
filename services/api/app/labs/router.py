@@ -89,6 +89,16 @@ def course(course_id: int, db: Database, actor: Actor, q: str = ''):
     return planning.course_overview(db, actor, course_id, q)
 
 
+@router.get("/courses/{course_id}/progress")
+def course_progress(course_id: int, db: Database, actor: Actor, scope: Scope = "all"):
+    return results.course_progress(db, actor, course_id, scope)
+
+
+@router.get("/courses/{course_id}/progress.csv")
+def course_progress_csv(course_id: int, db: Database, actor: Actor, scope: Scope = "all"):
+    return results.export_course_progress(db, actor, course_id, scope)
+
+
 @router.put("/courses/{course_id}")
 def save_course(course_id: int, body: CourseUpdate, db: Database, actor: Actor):
     return planning.update_course(db, actor, course_id, body)

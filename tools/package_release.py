@@ -10,10 +10,10 @@ import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
 from configure_site import validate_domain
+from harmony_source import stage_project
 
 ROOT = Path(__file__).resolve().parents[1]
 WEB = ROOT / "apps/web"
-NATIVE = ROOT / "apps/harmony"
 DEPLOY = ROOT / "deploy"
 PREVIEW_HOST = "unconfigured.invalid"
 
@@ -44,14 +44,8 @@ def verify_native(path, origin):
 
 def harmony(stage, output, host, signing_config, signing_profile):
     project = stage / "harmony"
-    tracked = subprocess.check_output(["git", "ls-files", "-z"], cwd=NATIVE).decode().split("\0")
-    for name in filter(None, tracked):
-        target = project / name
-        target.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copyfile(NATIVE / name, target)
-    # Read the committed profile for unsigned builds. The working profile can hold local signing settings.
+    stage_project(project)
     profile = project / "build-profile.json5"
-    profile.write_bytes(subprocess.check_output(["git", "show", "HEAD:apps/harmony/build-profile.json5"], cwd=ROOT))
     resources = project / "entry/src/main/resources"
     origin = "https://" + host
     (resources / "rawfile/weishi-runtime.json").write_text(json.dumps({"apiOrigin": origin}), encoding="utf-8")

@@ -1,11 +1,12 @@
 <script setup>
 import LabEntry from './LabEntry.vue'
+import CourseProgress from './CourseProgress.vue'
 import LabState from './LabState.vue'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import PagedList from '../workspace/PagedList.vue'
 import ConfirmAction from '../workspace/ConfirmAction.vue'
 import { computed, onMounted, ref } from 'vue'
-import { BookOpen, ClipboardList, Clock3, MapPin, Megaphone, Settings, Users } from 'lucide-vue-next'
+import { BookOpen, ChartNoAxesColumn, ClipboardList, Clock3, MapPin, Megaphone, Settings, Users } from 'lucide-vue-next'
 import SectionTabs from '../workspace/SectionTabs.vue'
 import CoursePage from '../courses/CoursePage.vue'
 import { COURSE_SEARCH_LIMIT } from '../api/courses.js'
@@ -49,6 +50,7 @@ const courseSections = [
   { id: 'requests', label: '申请', icon: ClipboardList },
 ]
 const teacherSections = [...courseSections, { id: 'members', label: '课程成员', icon: Users },
+  { id: 'progress', label: '课程汇总', icon: ChartNoAxesColumn },
   { id: 'settings', label: '课程设置', icon: Settings }]
 
 function openSection(id) {
@@ -253,6 +255,8 @@ onMounted(() => run(async () => {
           </article>
         </PagedList>
       </template>
+      <CourseProgress v-else-if="tab === 'progress' && course.teacher" :course-id="course.id"
+        @expired="emit('expired')" />
       <template v-else-if="tab === 'members'">
         <div class="form-line">
           <label>成员范围<select v-model="memberScope">

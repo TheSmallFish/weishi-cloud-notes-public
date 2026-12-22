@@ -229,6 +229,52 @@ class Check:
         })
         return admin, teacher, student, student2, outsider, student_id, student2_id, course_id, task_id
 
+    def progress_regression(self, teacher, student, student_id, course_id, task_id):
+        """Compare the task list, both progress APIs and both CSV files on the same records."""
+        base = LAB + f"/courses/{course_id}"
+        source = call(LAB + f"/tasks/{task_id}", teacher)
+        body = {k: source[k] for k in ("title", "detail", "definition", "due_at")}
+        target_id = call(base + "/tasks", teacher, "POST", body)["id"]
+        path = LAB + f"/tasks/{target_id}"
+        call(path + "/publish", teacher, "POST")
+
+        def csv_rows(url):
+            data = call(url + "/progress.csv", teacher, raw=True).decode("utf-8-sig")
+            return list(csv.reader(StringIO(data)))
+
+        def compare(owed, statuses):
+            listing = next(t for t in call(base, teacher)["tasks"] if t["id"] == target_id)
+            progress = call(path + "/progress", teacher)
+            summary = call(base + "/progress", teacher)
+            item = next(t for t in summary["tasks"] if t["id"] == target_id)
+            exported = csv_rows(base)
+            split = exported.index([], 6)
+            task_row = next(r for r in exported[7:split] if r[0] == str(target_id))
+            assert listing["owed"] == progress["counts"]["owed"] == item["counts"]["owed"] == int(task_row[4]) == owed
+            assert int(exported[4][3]) == summary["counts"]["owed"] == sum(t["counts"]["owed"] for t in summary["tasks"])
+            detailed = [r[2:] for r in exported[split + 2:] if r[0] == str(target_id)]
+            assert detailed == csv_rows(path)[3:]
+            assert sorted(r[6] for r in detailed) == sorted(r["quiz_status"] for r in progress["rows"]) == sorted(statuses)
+            return detailed
+
+        compare(2, ["未布置", "未布置"])
+        quiz = {"opens_at": stamp(minutes=-5), "closes_at": stamp(minutes=5), "reveal": "after_close",
+                "questions": [{"prompt": "长度单位", "options": ["cm", "kg"], "correct": 0,
+                               "points": 4, "explanation": "cm 表示厘米"}]}
+        call(path + "/quiz", teacher, "POST", quiz)
+        call(path + "/quiz/answers", student, "PUT", {"answers": {"0": 1}})
+        compare(2, ["未交", "未交"])
+        call(path + "/quiz/submit", student, "POST", {"answers": {"0": 1}})
+        mine = call(path + "/progress", student)["rows"][0]
+        assert mine["quiz_submitted"] and mine["quiz_score"] is None
+        scores = {r[6]: r[7] for r in compare(2, ["已交", "未交"])}
+        assert scores["未交"] == "" and float(scores["已交"]) == 0, scores
+        call(path + f"/participants/{student_id}", teacher, "PUT", {"reason": "免交报告", "exempt": True})
+        compare(1, ["已交", "未交"])
+        call(path + "/withdraw", teacher, "POST", {"reason": "撤销重复实验"})
+        compare(0, ["已交", "未交"])
+        print("Progress: owed 2/1/0, quiz absent/draft/submitted, hidden and zero scores, CSV agreement passed.")
+
     def join_confirmation(self, teacher, student, original_task):
         root = LAB + f"/tasks/{original_task}"
         slot = {"label": "选课冲突核对", "place": "实验楼", "starts_at": stamp(hours=1),
@@ -608,6 +654,11 @@ class Check:
         assert locked_pdf["detail"]["code"] == "REPORT_LOCKED"
         progress = call(root + "/progress", teacher)
         assert progress["grade_samples"] == 1 and progress["average"] == 0
+        course_progress = LAB + f"/courses/{course_id}/progress"
+        course_totals = call(course_progress, teacher)
+        assert course_totals["grade_samples"] == 1 and course_totals["average"] == 0
+        assert next(t for t in course_totals["tasks"] if t["id"] == task_id)["counts"] == progress["counts"]
+        call(course_progress + ".csv", student, code=403)
         assert len(call(root + "/progress", student2)["rows"]) == 1
         call(root + "/progress.csv", student, code=403)
         assert "报告成绩".encode() in call(root + "/progress.csv", teacher, raw=True)
@@ -633,8 +684,24 @@ class Check:
         leaving = call(base + "/requests", student2, "POST", {"kind": "withdrawal", "reason": "联调历史成员"})
         call(base + f"/requests/{leaving['id']}", teacher, "PUT", {"approved": True, "decision": "批准退出"})
         assert len(call(root + "/progress?scope=historical", teacher)["rows"]) == 1
+        prior = call(course_progress + "?scope=historical", teacher)
+        assert prior["counts"]["applicable"] > 0 and prior["counts"]["owed"] == 0
         call(base + "/archive", teacher, "POST", {"reason": "本学期教学结束"})
         assert call(base, student)["archived"] and call(current + "/report.pdf", student, raw=True).startswith(b"%PDF-")
+        current_totals = call(course_progress + "?scope=active", teacher)
+        historical = call(course_progress + "?scope=historical", teacher)
+        assert current_totals["grade_samples"] == 1 and current_totals["average"] == 19
+        assert current_totals["counts"]["owed"] == historical["counts"]["owed"] == 0
+        assert all(t["owed"] == 0 for t in call(base, teacher)["tasks"])
+        assert historical["members"] == 1 and historical["grade_samples"] == 0 and historical["average"] is None
+        summary_csv = call(course_progress + ".csv?scope=historical", teacher, raw=True).decode("utf-8-sig")
+        rows = list(csv.reader(StringIO(summary_csv)))
+        assert rows[4][1:7] == [
+            "1", str(historical["counts"]["applicable"]), str(historical["counts"]["owed"]),
+            "0", str(historical["ungraded"]), "",
+        ]
+        assert rows[-1][4] == "是" and rows[-1][7] == ""
+
         call(root + "/journal", student, "PUT", {"revision": 1, "rows": [], "steps": []}, code=409)
         print("Journal, attachments, conflict, report revisions, grading, CSV/PDF, discussion and archive passed.")
 
@@ -679,6 +746,7 @@ class Check:
             raise SystemExit("联调仅使用指定的本机独立演示库。")
         try:
             _, teacher, student, student2, outsider, student_id, student2_id, course_id, task_id = self.setup()
+            self.progress_regression(teacher, student, student_id, course_id, task_id)
             self.approval_corrections(teacher, student, student2, student_id, student2_id, course_id, task_id)
             self.join_confirmation(teacher, student, task_id)
             self.targeted_review(teacher, student, student2, student_id, student2_id, course_id, task_id)

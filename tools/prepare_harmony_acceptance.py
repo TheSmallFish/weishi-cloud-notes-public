@@ -1,7 +1,6 @@
 """Stage and build a HarmonyOS test package for a specified acceptance address."""
 import argparse
 import hashlib
-from io import BytesIO
 import ipaddress
 import json
 from pathlib import Path
@@ -11,6 +10,7 @@ import subprocess
 from urllib.parse import urlsplit
 from zipfile import ZipFile
 
+from harmony_source import source_files, stage_project
 from package_release import ROOT, executable
 
 COMPAT_LEVEL = "4.0.0(10)"
@@ -40,25 +40,20 @@ def acceptance_origin(value: str) -> str:
 
 def stage(origin: str) -> Path:
     # Keep signing changes and generated resources in the test project between runs.
-    identity = hashlib.sha256(origin.encode("utf-8")).hexdigest()[:12]
+    digest = hashlib.sha256(origin.encode("utf-8"))
+    for name, content in source_files():
+        digest.update(name.encode("utf-8"))
+        digest.update(hashlib.sha256(content).digest())
+    identity = digest.hexdigest()[:12]
     project = ROOT / ".cache" / "harmony-acceptance" / identity / "apps" / "harmony"
-    project.mkdir(parents=True, exist_ok=True)
-    staged_source = subprocess.check_output(["git", "archive", "--format=zip", "HEAD", "apps/harmony"], cwd=ROOT)
-    with ZipFile(BytesIO(staged_source)) as source:
-        for item in source.infolist():
-            if item.is_dir():
-                continue
-            path = project / Path(item.filename).relative_to("apps/harmony")
-            # DevEco can save a device-bound signature in this specific file.
-            if path == project / "build-profile.json5" and path.exists():
-                continue
-            path.parent.mkdir(parents=True, exist_ok=True)
-            path.write_bytes(source.read(item))
     profile = project / "build-profile.json5"
-    config = profile.read_text(encoding="utf-8")
-    config = re.sub(r'("compatibleSdkVersion"\s*:\s*)"[^"]+"', rf'\g<1>"{COMPAT_LEVEL}"', config)
-    config = re.sub(r'("useNormalizedOHMUrl"\s*:\s*)true', r'\g<1>false', config)
-    profile.write_text(config, encoding="utf-8")
+    reuse_profile = profile.is_file()
+    stage_project(project, keep_signature=True)
+    if not reuse_profile:
+        config = profile.read_text(encoding="utf-8")
+        config = re.sub(r'("compatibleSdkVersion"\s*:\s*)"[^"]+"', rf'\g<1>"{COMPAT_LEVEL}"', config)
+        config = re.sub(r'("useNormalizedOHMUrl"\s*:\s*)true', r'\g<1>false', config)
+        profile.write_text(config, encoding="utf-8")
     (project / "entry/src/main/resources/rawfile/weishi-runtime.json").write_text(
         json.dumps({"apiOrigin": origin}), encoding="utf-8"
     )
