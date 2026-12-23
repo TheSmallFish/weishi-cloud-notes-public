@@ -16,12 +16,26 @@
 import { AbilityConstant, ConfigurationConstant, UIAbility, Want } from '@kit.AbilityKit';
 import { hilog } from '@kit.PerformanceAnalysisKit';
 import { window } from '@kit.ArkUI';
+import { displayCards, Snapshot } from '../cards/CardStore';
 import { readApiOrigin } from '../config/RuntimeConfig';
 
 const DOMAIN = 0x0000;
 
 export default class EntryAbility extends UIAbility {
+  private acceptEntry(want: Want): void {
+    const entry = want.parameters?.['labEntry'];
+    if (typeof entry === 'string' && /^[a-z0-9.-]{1,96}$/.test(entry)) {
+      AppStorage.setOrCreate<string>('labEntry', entry);
+    }
+  }
+
+  onNewWant(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    this.acceptEntry(want);
+  }
+
   onCreate(want: Want, launchParam: AbilityConstant.LaunchParam): void {
+    this.acceptEntry(want);
+    displayCards(this.context, new Snapshot());
     try {
       this.context.getApplicationContext().setColorMode(ConfigurationConstant.ColorMode.COLOR_MODE_NOT_SET);
     } catch (err) {

@@ -1,5 +1,8 @@
 <script setup>
 import { computed, nextTick, onMounted, onUnmounted, shallowRef } from 'vue'
+import { resolveEntry } from './desktopEntry.js'
+import { useNotice } from './useNotice.js'
+import { lab } from '../labs/labApi.js'
 import { LogOut } from 'lucide-vue-next'
 import AccountSettings from '../accounts/AccountSettings.vue'
 import { roles } from '../accounts/useAccount.js'
@@ -47,6 +50,7 @@ const pageTitle = computed(() => ({
 const labKey = computed(() => JSON.stringify(view.value))
 
 function display(destination) {
+  entryVersion++
   const top = destination.tab === 'courses' && coursesInBackground.value ? courseScrollTop : 0
   view.value = destination
   nextTick(() => window.scrollTo(0, top))
@@ -104,11 +108,54 @@ function backFromDetails() {
   }
 }
 
+const { notice: entryMessage, showNotice, clearNotice } = useNotice()
+const leaveDialog = shallowRef(null)
+const dashboardRevision = shallowRef(0)
+let entryVersion = 0
+let pendingEntry
+
+function receiveEntry() {
+  const target = window.labEntry
+  delete window.labEntry
+  if (!target) return
+  entryVersion++
+  pendingEntry = target
+  if (view.value.tab === 'dashboard' || view.value.tab === 'notices') followEntry()
+  else leaveDialog.value.showModal()
+}
+
+async function followEntry() {
+  leaveDialog.value?.close()
+  const version = ++entryVersion
+  try {
+    const destination = await resolveEntry(pendingEntry, props.role, lab)
+    if (version !== entryVersion) return
+    if (!destination || destination.tab === 'dashboard') {
+      if (view.value.tab === 'dashboard') dashboardRevision.value++
+      else navigate('dashboard')
+      if (!destination) showNotice('待办已变化或不属于当前身份，请查看最新列表。')
+    } else if (destination.item) openWork(destination.item)
+    else navigate(destination.tab)
+  } catch (error) {
+    if (version !== entryVersion) return
+    if (error.code === 'SESSION_EXPIRED') emit('expired')
+    else showNotice('暂时无法核对待办，请检查网络后重试。')
+  }
+}
+
 onMounted(() => {
   history.replaceState({ workspaceOwner: historyOwner, depth, view: firstView }, '')
   window.addEventListener('popstate', restore)
+  if (embeddedWorkspace) {
+    window.addEventListener('labEntry', receiveEntry)
+    receiveEntry()
+  }
 })
-onUnmounted(() => window.removeEventListener('popstate', restore))
+onUnmounted(() => {
+  entryVersion++
+  window.removeEventListener('popstate', restore)
+  window.removeEventListener('labEntry', receiveEntry)
+})
 </script>
 
 <template>
@@ -127,13 +174,21 @@ onUnmounted(() => window.removeEventListener('popstate', restore))
           </button>
         </div>
       </header>
+      <dialog v-if="embeddedWorkspace" ref="leaveDialog" class="entry-prompt" aria-label="打开桌面快捷入口">
+        <p>离开当前页面并打开快捷入口？未保存的修改将丢失。</p>
+        <div class="controls">
+          <button class="secondary" autofocus @click="leaveDialog.close()">留在当前页</button>
+          <button class="primary" @click="followEntry">继续打开</button>
+        </div>
+      </dialog>
+      <FeedbackMessage :message="entryMessage" kind="error" @dismiss="clearNotice" />
       <div class="workspace-body">
         <CoursesWorkspace v-if="coursesActive || coursesInBackground" v-show="coursesActive" :role="role" :active="coursesActive"
           @session-expired="emit('expired')" @open="enterCourse" />
         <template v-if="view.tab === 'dashboard'">
-          <AdminDashboard v-if="role === 'admin'" :user="account.display_name"
+          <AdminDashboard v-if="role === 'admin'" :key="'admin-' + dashboardRevision" :user="account.display_name"
             @people="openPeople" @imports="openImports" @expired="emit('expired')" />
-          <WorkDashboard v-else :role="role" :user="account.display_name"
+          <WorkDashboard v-else :key="dashboardRevision" :role="role" :user="account.display_name"
             @navigate="navigate" @open="openWork" @notice="openNotices" @expired="emit('expired')" />
         </template>
         <PeopleWorkspace v-else-if="view.tab === 'people'" :key="view.filter" :initial-role="view.filter"
@@ -152,3 +207,9 @@ onUnmounted(() => window.removeEventListener('popstate', restore))
     </div>
   </section>
 </template>
+
+<style scoped>
+.entry-prompt { margin: auto; width: min(90vw, 360px); padding: 20px; border: 1px solid var(--line); border-radius: 16px; color: var(--ink); }
+.entry-prompt::backdrop { background: rgb(13 32 67 / 38%); }
+.entry-prompt .controls { justify-content: end; margin-top: 16px; }
+</style>
