@@ -1,0 +1,23 @@
+{
+  "forms": [
+    {
+      "name": "LabCard",
+      "displayName": "$string:lab_card_name",
+      "description": "$string:lab_card_description",
+      "src": "./ets/cards/LabCard.ets",
+      "uiSyntax": "arkts",
+      "window": {
+        "designWidth": 720,
+        "autoDesignWidth": true
+      },
+      "colorMode": "auto",
+      "isDefault": true,
+      "updateEnabled": false,
+      "defaultDimension": "2*2",
+      "supportDimensions": [
+        "2*2",
+        "2*4"
+      ]
+    }
+  ]
+}

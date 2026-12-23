@@ -6,6 +6,7 @@ import { http } from '@kit.NetworkKit';
 import { webview } from '@kit.ArkWeb';
 import { normalizeApiOrigin } from '../config/RuntimeConfig';
 import { FeedbackLine } from './FeedbackLine';
+import { remindersEnabled, toggleReminders } from '../cards/DesktopSync';
 import { NoticeTimer } from './NoticeTimer';
 
 const WIDTH: string = '100%';
@@ -47,6 +48,42 @@ function downloadName(headers: Object, address: string): string {
 
 @Component
 export struct WorkspaceWeb {
+  @StorageLink('labEntry') @Watch('sendEntry') pending: string = '';
+  private changingReminders: boolean = false;
+
+  private sendEntry(): void {
+    if (!this.workspaceLoaded || !this.pending) return;
+    const entry = this.pending;
+    this.pending = '';
+    this.sendEvent('labEntry', entry);
+  }
+
+  private sendEvent(key: string, value: string): void {
+    try {
+      const origin = normalizeApiOrigin(this.address);
+      if (!origin || this.controller.getUrl().split('?')[0] !== origin + WORKSPACE_PATH) return;
+      // The document may finish loading before Vue obtains the session.
+      this.controller.runJavaScript('window.' + key + '=' + JSON.stringify(value) +
+        ';window.dispatchEvent(new Event("' + key + '"))').catch(() => {});
+    } catch {
+      // The workspace can close while the permission dialog is open.
+    }
+  }
+
+  private async changeReminders(): Promise<void> {
+    if (this.changingReminders) return;
+    this.changingReminders = true;
+    try {
+      const enabled = await toggleReminders(this.getUIContext().getHostContext() as common.UIAbilityContext);
+      this.sendEvent('labReminders', enabled ? 'on' : 'off');
+      this.showFeedback(enabled ? $r('app.string.notice_enabled') : $r('app.string.notice_disabled'), false);
+    } catch {
+      this.showFeedback($r('app.string.notice_denied'), true);
+    } finally {
+      this.changingReminders = false;
+    }
+  }
+
   @Prop address: string = '';
   @Prop query: string = '';
   @Prop token: string = '';
@@ -105,6 +142,9 @@ export struct WorkspaceWeb {
 
   private handleAccountAction(action: string): void {
     switch (action) {
+      case 'toggle-reminders':
+        this.changeReminders();
+        break;
       case 'copy-account':
         try {
           pasteboard.getSystemPasteboard().setDataSync(
@@ -198,6 +238,9 @@ export struct WorkspaceWeb {
             event.url.split('?')[0] === origin + WORKSPACE_PATH) {
             this.workspaceLoaded = true;
             this.controller.clearHistory();
+            this.sendEntry();
+            const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+            this.sendEvent('labReminders', remindersEnabled(context) ? 'on' : 'off');
           }
         })
         .onErrorReceive((event) => {

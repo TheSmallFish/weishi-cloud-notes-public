@@ -1,13 +1,17 @@
 <script setup>
-import { nextTick, ref } from 'vue'
-import { ChevronRight, CircleHelp, Copy, KeyRound, LogOut, UserRound } from 'lucide-vue-next'
+import { nextTick, ref, onMounted, onUnmounted } from 'vue'
+import { Bell, ChevronRight, CircleHelp, Copy, KeyRound, LogOut, UserRound } from 'lucide-vue-next'
 import FeedbackMessage from '../workspace/FeedbackMessage.vue'
 import { useNotice } from '../workspace/useNotice.js'
-import { nativeWorkspaceAction } from '../workspace/nativeWorkspace.js'
+import { embeddedWorkspace, nativeWorkspaceAction } from '../workspace/nativeWorkspace.js'
 import { roles } from './useAccount.js'
 
 const props = defineProps({ account: Object, role: String, busy: Boolean, savePhone: Function })
 defineEmits(['password', 'switch-role', 'logout'])
+const reminderState = ref(window.labReminders)
+function syncReminders() { reminderState.value = window.labReminders }
+onMounted(() => window.addEventListener('labReminders', syncReminders))
+onUnmounted(() => window.removeEventListener('labReminders', syncReminders))
 const editing = ref(false)
 const input = ref(null)
 const phoneAction = ref(null)
@@ -80,6 +84,12 @@ async function copyAccount() {
         <h2 id="profile-access"><KeyRound :size="18" aria-hidden="true" />账号与安全</h2>
         <button type="button" class="settings-action" :disabled="busy" @click="$emit('password')">
           <KeyRound :size="16" aria-hidden="true" />修改密码 <ChevronRight :size="17" aria-hidden="true" class="settings-arrow" />
+        </button>
+        <button v-if="embeddedWorkspace && reminderState && role !== 'admin'" type="button"
+          class="settings-action" role="switch" :aria-checked="reminderState === 'on'"
+          @click="nativeWorkspaceAction('toggle-reminders')">
+          <Bell :size="16" aria-hidden="true" />本机课程提醒
+          <span class="settings-arrow">{{ reminderState === 'on' ? '已开启' : '已关闭' }}</span>
         </button>
         <details class="settings-help">
           <summary><CircleHelp :size="16" aria-hidden="true" />账号帮助 <ChevronRight :size="17" aria-hidden="true" class="settings-arrow" /></summary>

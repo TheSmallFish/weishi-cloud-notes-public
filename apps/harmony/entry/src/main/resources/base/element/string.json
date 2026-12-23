@@ -1,5 +1,10 @@
 {
   "string": [
+    { "name": "lab_card_name", "value": "实验待办" },
+    { "name": "lab_card_description", "value": "查看上次同步的待办，点按进入实验或消息。" },
+    { "name": "notice_enabled", "value": "已开启。使用应用或返回前台时提醒新消息。" },
+    { "name": "notice_disabled", "value": "已关闭本机课程提醒" },
+    { "name": "notice_denied", "value": "未开启提醒，请检查系统通知权限" },
     {
       "name": "module_desc",
       "value": "唯实云记主模块"

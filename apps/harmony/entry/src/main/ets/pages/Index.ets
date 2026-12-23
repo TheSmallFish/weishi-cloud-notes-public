@@ -13,6 +13,8 @@
  * limitations under the License.
  */
 
+import { common } from '@kit.AbilityKit';
+import { DesktopSync } from '../cards/DesktopSync';
 import { webview } from '@kit.ArkWeb';
 import { LaunchScreen } from '../workspace/LaunchScreen';
 import { AuthLayout } from '../accounts/AuthLayout';
@@ -67,6 +69,16 @@ struct Index {
   private initialSection: string = 'dashboard';
   private workspaceController: webview.WebviewController = new webview.WebviewController();
 
+  private sync?: DesktopSync;
+
+  onPageShow(): void {
+    this.sync?.resume();
+  }
+
+  onPageHide(): void {
+    this.sync?.pause();
+  }
+
   private startupTimer: number = -1;
 
   aboutToAppear(): void {
@@ -78,6 +90,7 @@ struct Index {
   }
 
   aboutToDisappear(): void {
+    this.sync?.stop();
     if (this.startupTimer >= 0) clearTimeout(this.startupTimer);
     this.startupTimer = -1;
   }
@@ -89,13 +102,22 @@ struct Index {
     this.repeated = '';
     this.help = false;
     this.error = null;
+    this.sync?.stop();
+    this.sync = undefined;
     if (screen === AccountStep.Workspace) {
+      const context = this.getUIContext().getHostContext() as common.UIAbilityContext;
+      this.sync = new DesktopSync(context, this.apiOrigin, this.token, this.role, () => {
+        this.resetSession();
+        this.error = $r('app.string.session_expired');
+      });
+      this.sync.resume();
       this.workspaceController = new webview.WebviewController();
     }
     this.screen = screen;
   }
 
   private resetSession(): void {
+    AppStorage.setOrCreate<string>('labEntry', '');
     this.account = null;
     this.token = '';
     this.role = '';
