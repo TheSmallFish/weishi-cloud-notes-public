@@ -12,9 +12,10 @@ PROJECT = Path(__file__).resolve().parents[3]
 API = PROJECT / "services/api"
 STATE = PROJECT / ".cache/site-acceptance"
 DIST = PROJECT / "apps/web/dist"
-DB_PORT = 15326
+DB_PORT = int(os.getenv("WEISHI_ACCEPTANCE_DB_PORT", "15326"))
 HTTP_PORT = 18180
 EMULATOR_GATEWAY = "10.0.2.2"
+LOCAL_ACCEPTANCE_PASSWORD = "123456"
 PRIVATE_NETWORKS = tuple(IPv4Network(network) for network in ("10.0.0.0/8", "172.16.0.0/12", "192.168.0.0/16"))
 ACCOUNTS = ("DEMO-ADMIN", "DEMO-TEACHER", "DEMO-STUDENT")
 
@@ -39,9 +40,9 @@ def check_bind(host, port):
         raise SystemExit(f"地址无法绑定 {host}:{port}。请核对本机地址和端口占用。") from error
 
 
-def acceptance_password(path: Path) -> str:
+def acceptance_password(path: Path, *, local_only: bool) -> str:
     if not path.exists():
-        password = secrets.token_hex(10)
+        password = LOCAL_ACCEPTANCE_PASSWORD if local_only else secrets.token_hex(10)
         with path.open("x", encoding="utf-8") as file:
             file.write("验收账号\t密码\n")
             for login in ACCOUNTS:
@@ -83,7 +84,10 @@ def start_database(host, http_port):
     subprocess.run([sys.executable, "-m", "alembic", "upgrade", "head"], cwd=API, check=True)
     with Session(engine()) as db, db.begin():
         if db.scalar(select(Account.id).limit(1)) is None:
-            populate(db, acceptance_password(STATE / "accounts.tsv"))
+            password = acceptance_password(
+                STATE / "accounts.tsv", local_only=IPv4Address(host).is_loopback,
+            )
+            populate(db, password)
     print(f"验收账号文件 {STATE / 'accounts.tsv'}", flush=True)
 
 
@@ -96,6 +100,8 @@ def main():
         parser.error("HTTP 端口请使用 1024 到 65535。")
     if not (DIST / "index.html").is_file():
         raise SystemExit("请先在 apps/web 执行 npm run build。")
+    if not 1024 <= DB_PORT <= 65535 or DB_PORT == args.port:
+        parser.error("WEISHI_ACCEPTANCE_DB_PORT 必须是与 HTTP 端口不同的 1024 到 65535 之间的端口。")
     host = str(args.bind)
     check_bind(host, args.port)
     STATE.mkdir(parents=True, exist_ok=True)

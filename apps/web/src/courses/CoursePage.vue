@@ -1,5 +1,5 @@
 <script setup>
-import { onUnmounted, ref, watch } from 'vue'
+import { onMounted, onUnmounted, ref, watch } from 'vue'
 import { courses } from '../api/courses.js'
 import PageControls from '../workspace/PageControls.vue'
 
@@ -17,9 +17,21 @@ const result = ref(null)
 const loading = ref(false)
 const failed = ref(false)
 const page = ref(1)
+const grid = ref(null)
+const pageSize = ref(0)
+const MIN_COURSES_PER_PAGE = 6
+const MIN_GRID_ROWS = 2
 const SEARCH_DELAY_MS = 250
 let generation = 0
 let timer
+let observer
+
+function fitPageToGrid() {
+  if (!grid.value.clientWidth) return
+  const columns = getComputedStyle(grid.value).gridTemplateColumns.trim().split(/\s+/).length
+  const rows = Math.max(MIN_GRID_ROWS, Math.ceil(MIN_COURSES_PER_PAGE / columns))
+  pageSize.value = columns * rows
+}
 
 function load(number, delay = 0) {
   clearTimeout(timer)
@@ -30,7 +42,7 @@ function load(number, delay = 0) {
   if (!props.active) return
   timer = setTimeout(async () => {
     try {
-      const data = await courses.page(props.role, props.section, props.query.trim(), number)
+      const data = await courses.page(props.role, props.section, props.query.trim(), number, pageSize.value)
       if (requestId !== generation) return
       result.value = data
       page.value = data.page
@@ -46,14 +58,25 @@ function load(number, delay = 0) {
 
 watch(() => ({
   role: props.role, section: props.section, query: props.query,
-  active: props.active, revision: props.revision,
+  active: props.active, revision: props.revision, pageSize: pageSize.value,
 }), (current, previous) => {
+  if (!current.pageSize) return
   const queryChanged = previous && current.query !== previous.query
-  const reset = !previous || queryChanged || current.role !== previous.role || current.section !== previous.section
+  const reset = !previous?.pageSize || queryChanged || current.role !== previous.role || current.section !== previous.section
   if (reset) result.value = null
-  load(reset ? 1 : page.value, queryChanged && current.query ? SEARCH_DELAY_MS : 0)
+  const first = reset ? 0 : (page.value - 1) * previous.pageSize
+  load(Math.floor(first / current.pageSize) + 1, queryChanged && current.query ? SEARCH_DELAY_MS : 0)
 }, { immediate: true })
-onUnmounted(() => { generation++; clearTimeout(timer) })
+onMounted(() => {
+  fitPageToGrid()
+  observer = new ResizeObserver(fitPageToGrid)
+  observer.observe(grid.value)
+})
+onUnmounted(() => {
+  generation++
+  clearTimeout(timer)
+  observer?.disconnect()
+})
 </script>
 
 <template>
@@ -66,8 +89,19 @@ onUnmounted(() => { generation++; clearTimeout(timer) })
       <PageControls v-if="result.pages > 1" :label="label" :page="result.page" :total="result.pages"
         :next="result.page < result.pages" :busy="loading || disabled"
         @previous="load(result.page - 1)" @next="load(result.page + 1)" />
-      <slot :rows="result.items" :loading="loading" />
+      <slot v-if="!result.items.length" name="empty" />
     </template>
     <span v-else-if="loading" class="lab-note" role="status">正在加载课程…</span>
+    <div ref="grid" class="course-grid">
+      <slot v-if="result && !failed" :rows="result.items" :loading="loading" />
+    </div>
   </div>
 </template>
+
+<style scoped>
+.course-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(285px, 100%), 1fr));
+  gap: 14px;
+}
+</style>

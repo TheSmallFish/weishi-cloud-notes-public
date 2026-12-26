@@ -74,7 +74,9 @@ def student_workspace(
     return CourseWorkspace(mine=mine, available=available)
 
 
-def course_page(database: Session, actor: Account, role: Role, section: str, page: int, q: str) -> CoursePage:
+def course_page(
+    database: Session, actor: Account, role: Role, section: str, page: int, q: str, *, page_size: int | None = None,
+) -> CoursePage:
     teaching = role == Role.TEACHER
     if teaching:
         query = teacher_rows(actor).where(Course.archived_at.is_not(None) if section == "history"
@@ -97,9 +99,10 @@ def course_page(database: Session, actor: Account, role: Role, section: str, pag
     # Count only matching IDs. Member counts and deletion checks belong to the requested page.
     ids = query.with_only_columns(Course.id, maintain_column_froms=True)
     total = database.scalar(select(func.count()).select_from(ids.subquery()))
-    pages = max(1, (total + COURSE_PAGE_SIZE - 1) // COURSE_PAGE_SIZE)
+    size = page_size if page_size is not None else COURSE_PAGE_SIZE
+    pages = max(1, (total + size - 1) // size)
     page = min(page, pages)
-    rows = database.execute(query.order_by(Course.id.desc()).offset((page - 1) * COURSE_PAGE_SIZE).limit(COURSE_PAGE_SIZE))
+    rows = database.execute(query.order_by(Course.id.desc()).offset((page - 1) * size).limit(size))
     items = teaching_views(rows, actor) if teaching else [
         course_view(course, teacher, joined=member is not None, historical=left_at is not None)
         for course, teacher, member, left_at in rows

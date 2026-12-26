@@ -7,8 +7,8 @@ function joinPath(path, conflictKey) {
 }
 
 export const courses = {
-  page(role, section, q, page) {
-    return request(PATH + '/page?' + new URLSearchParams({ role, section, q, page }))
+  page(role, section, q, page, pageSize) {
+    return request(PATH + '/page?' + new URLSearchParams({ role, section, q, page, page_size: pageSize }))
   },
   create(body) { return request(PATH, 'POST', body) },
   preview(id) { return request(PATH + '/' + id + '/join/preview', 'POST') },

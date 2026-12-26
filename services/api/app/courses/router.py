@@ -12,6 +12,7 @@ from .schemas import CodeInput, CoursePage, CourseView, CourseWorkspace, JoinPre
 
 
 router = APIRouter(prefix="/api/courses", tags=["课程与选课"])
+MAX_REQUESTED_PAGE_SIZE = 30
 
 
 def require_role(database: Database, request: Request, role: Role, *, mutation: bool = False) -> Account:
@@ -48,11 +49,12 @@ def course_page(
     section: Literal["active", "history", "enrol"],
     page: Annotated[int, Query(ge=1)] = 1,
     q: Annotated[str, Query(max_length=COURSE_NAME_LIMIT)] = "",
+    page_size: Annotated[int | None, Query(ge=1, le=MAX_REQUESTED_PAGE_SIZE)] = None,
 ):
     actor = require_role(database, request, Role(role))
     if role == Role.TEACHER and section == "enrol":
         raise HTTPException(status.HTTP_403_FORBIDDEN, detail={"code": "COURSE_FORBIDDEN"})
-    return service.course_page(database, actor, Role(role), section, page, q.strip())
+    return service.course_page(database, actor, Role(role), section, page, q.strip(), page_size=page_size)
 
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=CourseView, response_model_exclude_none=True)
