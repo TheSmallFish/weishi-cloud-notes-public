@@ -149,12 +149,14 @@ function removeCourse(course) {
       <input v-model="courseQuery" type="search" :maxlength="COURSE_SEARCH_LIMIT" placeholder="搜索课程、学期或教师">
     </label>
     <CoursePage v-if="section !== 'enrol'" :key="createdCourseId" :role="role" :section="section" :query="courseQuery" :active="active"
-      :revision="revision" :disabled="busy" label="我的课程分页" @expired="emit('session-expired')" v-slot="{ rows, loading }">
-      <p v-if="!rows.length" class="course-note">
-        {{ courseQuery.trim() ? '没有匹配的课程。' : section === 'history' ? '暂无历史课程。' :
-          role === 'teacher' ? '创建课程后，可安排实验和维护名册。' : '请前往「加入课程」选择课程或输入课程码。' }}
-      </p>
-      <div class="course-grid">
+      :revision="revision" :disabled="busy" label="我的课程分页" @expired="emit('session-expired')">
+      <template #empty>
+        <p class="course-note">
+          {{ courseQuery.trim() ? '没有匹配的课程。' : section === 'history' ? '暂无历史课程。' :
+            role === 'teacher' ? '创建课程后，可安排实验和维护名册。' : '请前往「加入课程」选择课程或输入课程码。' }}
+        </p>
+      </template>
+      <template #default="{ rows, loading }">
         <article v-for="course in rows" :key="course.id">
           <div class="course-meta course-heading">
             <BookOpen :size="17" aria-hidden="true" /><span>{{ course.term }} · {{ course.teacher_name }}</span>
@@ -171,7 +173,7 @@ function removeCourse(course) {
               :message="'删除「' + course.name + '」及其课程码？'" :busy="busy || loading" @confirm="removeCourse(course)" />
           </div>
         </article>
-      </div>
+      </template>
     </CoursePage>
 
     <div v-if="role === 'student' && section === 'enrol'" class="enrol-section">
@@ -185,9 +187,9 @@ function removeCourse(course) {
         <button class="secondary" type="submit" :disabled="busy">搜索</button>
       </form>
       <CoursePage :role="role" section="enrol" :query="activeSearch" :active="active" :revision="revision"
-        :disabled="busy" label="开放选课分页" @expired="emit('session-expired')" v-slot="{ rows, loading }">
-        <p v-if="!rows.length" class="course-note">没有符合条件的开放课程。</p>
-        <div class="course-grid">
+        :disabled="busy" label="开放选课分页" @expired="emit('session-expired')">
+        <template #empty><p class="course-note">没有符合条件的开放课程。</p></template>
+        <template #default="{ rows, loading }">
           <article v-for="course in rows" :key="course.id">
             <div class="course-meta course-heading">
               <BookOpen :size="17" aria-hidden="true" /><span>{{ course.term }} · {{ course.teacher_name }}</span>
@@ -196,7 +198,7 @@ function removeCourse(course) {
             <p v-if="course.description">{{ course.description }}</p>
             <button class="secondary" type="button" :disabled="busy || loading" @click="previewJoin(course.id)">选课</button>
           </article>
-        </div>
+        </template>
       </CoursePage>
     </div>
     <dialog ref="confirmation" class="workspace-dialog course-dialog" aria-labelledby="join-title"
@@ -236,7 +238,6 @@ function removeCourse(course) {
 .inline { width: auto; margin: 0; }
 .course-note,.course-meta { color: var(--muted); font-size: 14px; }
 .course-meta { font-size: 13px; }
-.course-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(285px, 100%), 1fr)); gap: 14px; }
 article,.course-form { background: var(--paper); border: 1px solid var(--line); border-radius: var(--workspace-radius); padding: 19px; overflow-wrap: anywhere; box-shadow: var(--workspace-shadow); }
 article { display: flex; flex-direction: column; gap: 9px; align-items: start; }
 article h2 { font-size: 19px; }

@@ -4,7 +4,7 @@
 
 ## 启动教学演示
 
-准备 Python 3.11 或 3.12、Node.js 22.12 以上及 npm、MySQL 8。确认 mysqld 所在的 bin 目录已加入 PATH。请勿用已有的教学库代替验收库。
+准备 Python 3.10–3.12、Node.js 22.12 以上及 npm、MySQL 8。确认 mysqld 所在的 bin 目录已加入 PATH。请勿用已有的教学库代替验收库。
 
 ```powershell
 npm.cmd --prefix apps/web ci
@@ -16,7 +16,15 @@ Set-Location services/api
 & ./.venv/Scripts/python.exe -m tools.site_acceptance
 ```
 
-保留这个窗口，浏览器访问 http://127.0.0.1:18180/workspace 。首次运行会初始化独立数据库。账号保存在解压根目录的 .cache/site-acceptance/accounts.tsv，首次登录按提示修改密码。局域网联验时在最后一条命令末尾追加 --bind 和电脑当前的局域网 IPv4 地址，同网手机访问相同地址的 18180 端口和 /workspace 路径。仅在可信网络使用演示数据。
+保留这个窗口，浏览器访问 http://127.0.0.1:18180/workspace 。首次运行会初始化独立数据库。账号保存在解压根目录的 `.cache/site-acceptance/accounts.tsv`。绑定本机地址新建验收库时，`DEMO-ADMIN`、`DEMO-TEACHER`、`DEMO-STUDENT` 的默认密码为 `123456`。默认用本机 MySQL 端口 `15326`。同一台电脑已运行另一套验收站点时，可用另一个解压目录，在启动前设置 `$env:WEISHI_ACCEPTANCE_DB_PORT = '15327'`，并在启动命令加 `--port 18190`。再次运行该解压目录时沿用原来的端口。局域网联验时追加 `--bind` 和本机私有地址，按账号文件登录。仅在可信网络使用演示数据。
+
+需要复现单机验收场景时，从另一个 PowerShell 窗口进入解压目录的 `services/api`，运行以下命令。并行复验若配置了独立的 MySQL 端口，在这个窗口也设置相同的 `WEISHI_ACCEPTANCE_DB_PORT`。
+
+```powershell
+& ./.venv/Scripts/python.exe -m tools.seed_local_acceptance
+```
+
+学生使用 `WS-ACCEPT-STUDENT`，密码沿用账号文件中 `DEMO-STUDENT` 的初始密码。教师使用 `DEMO-TEACHER`，进入「航空测量实验·单机验收 → 光电测量·现场登记与报告」。样例只添加到隔离验收库，重复运行沿用已有数据。
 
 ## 构建鸿蒙工程
 

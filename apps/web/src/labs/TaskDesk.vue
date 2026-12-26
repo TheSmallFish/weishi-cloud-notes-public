@@ -15,6 +15,7 @@ import JournalDesk from './JournalDesk.vue'
 import MeetingBoard from './MeetingBoard.vue'
 import QuizDesk from './QuizDesk.vue'
 import ReportDesk from './ReportDesk.vue'
+import TaskProgressTable from './TaskProgressTable.vue'
 import { at, dateField, iso, lab, labPath, stateLabels, upload } from './labApi.js'
 import { useLabAction } from './useLabAction.js'
 
@@ -286,14 +287,7 @@ onMounted(() => run(refresh))
           <p class="lab-meta">{{ progress.grade_samples ? '报告均分 ' + progress.average.toFixed(2) + ' · ' + progress.grade_samples + ' 份' : '暂无已公布成绩' }}</p>
           <p v-if="!progress.rows.length" class="lab-note">当前范围暂无进度记录。</p>
           <PagedList :items="progress.rows" :size="TABLE_PAGE_SIZE" label="实验进度分页" :reset-key="scope" v-slot="{ rows }">
-            <div :key="rows[0].personnel_id" class="lab-table-wrap scroll-region" tabindex="0" aria-label="实验进度表"><table class="lab-table">
-              <thead><tr><th>学生</th><th>考勤</th><th>小测</th><th>报告</th><th>已公布成绩</th></tr></thead>
-              <tbody><tr v-for="row in rows" :key="row.personnel_id">
-                <td>{{ row.student }}<small v-if="row.historical">（历史）</small></td>
-                <td><p v-for="(item, index) in row.attendance" :key="index">{{ item.label }} · {{ stateLabels[item.status] }}</p></td>
-                <td>{{ row.quiz_status }}<template v-if="row.quiz_score !== null"> · {{ row.quiz_score }} 分</template></td>
-                <td><LabState :state="row.state" /></td><td>{{ row.score ?? '—' }}</td></tr></tbody>
-            </table></div>
+            <TaskProgressTable :key="rows[0].personnel_id" :rows="rows" />
           </PagedList>
         </template>
       </template>
