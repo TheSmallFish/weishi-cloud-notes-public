@@ -1,4 +1,31 @@
-# 唯实云记源码与验收说明
+# 唯实云记 · 基于鸿蒙的实验记录与数据管理助手
+
+「唯实云记」面向高校实验课。学生在鸿蒙手机上从桌面服务卡片进入课程，签到、记录实验数据、上传照片并提交报告。教师可以在电脑浏览器中核对原始记录、批阅报告和公布成绩。手机端同步到新消息后，可通过系统通知提醒学生查看反馈。
+
+## 项目结构
+
+| 入口 | 实现与职责 |
+| --- | --- |
+| [鸿蒙应用](apps/harmony) | ArkTS、ArkUI 与 ArkWeb，负责移动端和电脑端入口、拍照、选取文件及系统交互 |
+| [Web 工作区](apps/web) | Vue 3、JavaScript 和 Vite，提供共用的课程、实验、批阅与教务界面 |
+| [业务服务](services/api) | Python、FastAPI、SQLAlchemy 和 MySQL，统一校验身份与课程权限，管理实验数据及提交版本 |
+| [构建工具](tools) 与 [部署说明](deploy/README.md) | 准备模拟器工程、打包站点和配置运行环境 |
+
+## 鸿蒙特色
+
+| 学生的课堂签到 | 教师的报告批阅 | 课程消息提醒 |
+| :---: | :---: | :---: |
+| <img src="docs/images/student.png" width="210" alt="学习待办卡片"> | <img src="docs/images/teacher.png" width="210" alt="教学待办卡片"> | <img src="docs/images/notification.png" width="210" alt="锁屏课程通知"> |
+
+上图取自鸿蒙模拟器。可从 [卡片界面](apps/harmony/entry/src/main/ets/cards/LabCard.ets)、[应用入口](apps/harmony/entry/src/main/ets/entryability/EntryAbility.ets) 和 [桌面同步与通知](apps/harmony/entry/src/main/ets/cards/DesktopSync.ets) 跟踪调用过程。通知需要用户开启本机课程提醒并授予系统权限，触发时间取决于应用同步到新消息的时间。
+
+## 公开版本说明
+
+本仓库依据课程验收的最终源码包整理。开发记录保留了源码相关的提交时间、变更顺序和合并关系，使用固定代号区分提交者。仅涉及组内资料的提交未收录，公开版的提交编号因此有所变化。仓库不包含学生名单原件、课程报告、个人签名材料或实际业务数据库。
+
+公开版沿用网站发布时的校园图片替换方案，登录页和工作台使用附有许可的教学楼及校门照片。详见[校园照片署名与许可](apps/web/public/assets/campus-photo-license.txt)、[Lucide 图标许可](apps/web/public/assets/lucide-LICENSE.txt)与[鸿蒙工程模板许可](apps/harmony/LICENSE-TEMPLATE.txt)。
+
+## 运行准备
 
 源码包包含鸿蒙主工程、Web 工作区、FastAPI 服务、数据库迁移、测试和部署脚本。请解压到较短的英文路径，在包含 apps、services、tools 的目录打开 PowerShell。解压后的构建无需安装 Git。首次安装依赖需要网络或相应的本地缓存。
 
